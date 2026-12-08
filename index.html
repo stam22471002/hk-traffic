@@ -673,6 +673,20 @@
     .ps-pill.checked_in { background: rgba(52,199,89,0.18); color: var(--green); }
     .ps-plink { color: var(--text); text-decoration: none; cursor: pointer; }
     .ps-plink:hover b { color: var(--accent); }
+
+    /* v6：泊車優惠、預約將來時段 */
+    .ps-offers { margin: 6px 0 2px; padding: 5px 8px; border-radius: 8px; background: #e8f5e9; color: #1b5e20; font-size: 12px; line-height: 1.5; }
+    .ps-when .rs-opt { flex: 1; }
+    .ps-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+    .ps-slots .rs-opt:disabled { opacity: 0.35; cursor: not-allowed; }
+    .ps-val { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(52,199,89,0.10); border: 1px solid rgba(52,199,89,0.35); }
+    .ps-val-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+    .ps-val ul { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+    .ps-val li small { color: var(--muted); margin-left: 4px; }
+    .ps-got { font-size: 12px; font-weight: bold; color: var(--green); }
+    .ps-code { display: grid; gap: 2px; text-align: center; margin-top: 6px; padding: 8px; border-radius: 10px; background: var(--panel2); }
+    .ps-code b { font-size: 32px; letter-spacing: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--text); }
+    .ps-code small { color: var(--muted); font-size: 11px; }
   </style>
 </head>
 <body>
@@ -7113,6 +7127,7 @@
     'PS:NO_LOCATION': '呢個停車場暫時唔接受預約', 'PS:NO_EV': '呢個停車場冇充電車位',
     'PS:COUPON_INVALID': '優惠碼唔啱或者已經過期', 'PS:COUPON_CLAIMED': '你已經攞過呢張優惠券',
     'PS:FULL': '啱啱俾人訂晒，可以改為遙距排隊', 'PS:AVAILABLE': '而家有位，可以直接預約，唔使排隊',
+    'PS:BAD_SLOT': '時段要喺 30 分鐘後至 7 日內', 'PS:NOT_PARKED': '要有預約或者排隊入場先有泊車優惠碼',
     'PS:IN_PARK': '你架車已經入咗停車場，唔可以取消', 'PS:CHANGED': '狀態啱啱變咗，請再試', 'PS:NOTHING': '你而家冇預約',
     'PS:BAD_PLATE': '車牌格式唔啱（只可以英文字母同數字，最多 8 個）', 'PS:TOO_MANY': '每人最多登記 5 架車',
     'PS:VEHICLE_BUSY': '呢架車有預約緊，唔可以刪除', 'PS:NOT_FOUND': '搵唔到', 'PS:FORBIDDEN': '你冇權限做呢樣嘢',
@@ -7149,6 +7164,11 @@
   const psBk = s => s ? (s.bookable ?? s.free) : 0;          // 仲可以預約幾多個（有預約上限時少過空位）
   const PS_STAY_OPTS = [[30, '30 分鐘'], [60, '1 小時'], [90, '1.5 小時'], [120, '2 小時'], [180, '3 小時'], [240, '4 小時'], [360, '6 小時'], [480, '8 小時或以上']];
   const psDur = m => m < 60 ? `${m} 分鐘` : m % 60 ? `${(m / 60).toFixed(1)} 小時` : `${m / 60} 小時`;
+  // 香港日期：YYYY-MM-DD、「11月24日（二）」
+  const psHkDate = (t = Date.now()) => new Date(+new Date(t) + 8 * 3600e3).toISOString().slice(0, 10);
+  const psDayTxt = t => { const d = new Date(t); const w = '日一二三四五六'[new Date(+d + 8 * 3600e3).getUTCDay()];
+    return `${new Date(+d + 8 * 3600e3).getUTCMonth() + 1}月${new Date(+d + 8 * 3600e3).getUTCDate()}日（${w}）`; };
+  const psOfferTxt = o => `滿 $${psNum(o.min_spend)} ${o.free_min == null ? '全免' : '免 ' + psDur(o.free_min)}`;
   const psLeft = t => Math.max(0, minsFromNow(t));
 
   // ---------------------------------------------------------------------
@@ -7333,7 +7353,8 @@
       ? `<button class="ps-btn ghost" data-ps-mine="1">查看我嘅${a.kind === 'ticket' ? '籌號' : '預約'}</button>`
       : anyBook || !anyFree ? `<button class="ps-btn${anyBook ? '' : ' queue'}" data-ps-open="${l.id}">${anyBook ? '📅 預約車位' : '🎫 遙距排隊（唔使喺街等）'}</button>`
       : `<a class="ps-btn" href="${psNav(l)}" target="_blank" rel="noopener">🚗 即場有位：直接駛去（唔使預約）</a>`;
-    return `<div class="ps-head"><b>ParkSmart 預約</b><small>$${psNum(l.hourly_rate)}／小時</small></div>${line(l.regular, '一般車位')}${line(l.ev, '⚡ 充電車位')}${btn}`;
+    const offers = (l.offers || []).length ? `<div class="ps-offers">🛍️ 泊車優惠：${l.offers.slice(0, 3).map(o => `${esc(o.merchant)} ${psOfferTxt(o)}`).join('；')}${l.offers.length > 3 ? ' 等' : ''}</div>` : '';
+    return `<div class="ps-head"><b>ParkSmart 預約</b><small>$${psNum(l.hourly_rate)}／小時</small></div>${line(l.regular, '一般車位')}${line(l.ev, '⚡ 充電車位')}${offers}${btn}`;
   }
   function psParkBox(p) {
     const l = PS.byExt[p.id];
@@ -7370,7 +7391,7 @@
 
   // 資料框入面嘅掣（Google 資料框會食咗 click，所以用 capture）
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-ps-open],[data-ps-onboard],[data-ps-mine],[data-ps-acct],[data-ps-focus],[data-ps-cancel],[data-ps-dismiss]');
+    const b = e.target.closest('[data-ps-open],[data-ps-onboard],[data-ps-mine],[data-ps-acct],[data-ps-focus],[data-ps-cancel],[data-ps-dismiss],[data-ps-val]');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
     if (b.dataset.psOpen) psOpenBook(+b.dataset.psOpen);
@@ -7379,6 +7400,9 @@
     else if (b.dataset.psFocus) psFocusLoc(+b.dataset.psFocus);
     else if (b.dataset.psCancel) psCancel(b);
     else if (b.dataset.psDismiss) { UXS.set('ps-dismiss', b.dataset.psDismiss); psRenderCards(); }
+    else if (b.dataset.psVal) psBusy(b, async () => {
+      try { PS.valCode = await psRpc('ps_val_code'); psRenderCards(); } catch (err) { toast('⚠️ ' + err.message, 4000); }
+    });
   }, true);
 
   // ---------------------------------------------------------------------
@@ -7440,11 +7464,25 @@
     const st = keep || {
       // 預設一般車位；除非架車係電動車、一般位滿咗而充電位有空
       type: v0?.is_ev && l.ev?.free > 0 && !(l.regular.free > 0) ? 'ev' : 'regular',
-      eta: guess ? guess.opt : 30, vehicle: v0?.id || null, coupon: '', agree: false, addCar: !me.vehicles.length, stay: null
+      eta: guess ? guess.opt : 30, vehicle: v0?.id || null, coupon: '', agree: false, addCar: !me.vehicles.length, stay: null,
+      when: 'now', day: psHkDate(), slot: null, slots: null, slotsKey: ''
+    };
+    // 將來時段：揀咗日子、車位種類、泊幾耐之後，讀每半個鐘仲有幾多名額
+    const loadSlots = async () => {
+      const key = `${st.day}|${st.type}|${st.stay}`;
+      if (!st.stay || st.slotsKey === key) return;
+      st.slotsKey = key; st.slots = 'loading';
+      try { st.slots = await psRpc('ps_slots', { p_location: l.id, p_space_type: st.type, p_day: st.day, p_expected_min: st.stay }); }
+      catch (err) { st.slots = { error: err.message }; }
+      if (st.slot && !(st.slots.slots || []).some(x => x.start === st.slot && x.left > 0)) st.slot = null;
+      render();
     };
     const render = (errMsg) => {
       const s = st.type === 'ev' ? l.ev : l.regular;
-      const mode = s && psBk(s) > 0 ? 'book' : s && s.free > 0 ? 'walk' : 'queue';
+      const mode = st.when === 'later' ? 'later' : s && psBk(s) > 0 ? 'book' : s && s.free > 0 ? 'walk' : 'queue';
+      if (mode === 'later') loadSlots();
+      const days = Array.from({ length: 8 }, (_, i) => psHkDate(Date.now() + i * 86400e3));
+      const slotEnd = st.slot ? new Date(Date.parse(st.slot) + l.grace_min * 60000) : null;
       const v = me.vehicles.find(x => x.id === st.vehicle);
       const evBad = st.type === 'ev' && v && !v.is_ev;
       const coupons = me.coupons.filter(c => !c.used && (!c.location_id || c.location_id === l.id));
@@ -7454,9 +7492,21 @@
       const needCard = me.require_payment && !me.has_payment_method;
       body.innerHTML = `
         <div class="ps-place"><b>${esc(l.name)}</b><small>${esc(l.address || '')}．$${psNum(l.hourly_rate)}／小時</small></div>
+        <div class="rs-opts ps-when"><button class="rs-opt small${st.when === 'now' ? ' on' : ''}" data-when="now"><b>🚗 而家去</b><small>3 個鐘內到</small></button>
+          <button class="rs-opt small${st.when === 'later' ? ' on' : ''}" data-when="later"><b>🗓️ 預約將來時段</b><small>7 日內揀日子同時間</small></button></div>
         <div class="rs-label">車位種類</div>
         <div class="rs-opts">${typeOpt('regular', '🚗 一般', l.regular)}${typeOpt('ev', '⚡ 充電', l.ev)}</div>
-        ${mode === 'book' ? `
+        ${mode === 'later' ? `
+          <div class="rs-label">預計泊幾耐？（必填，先揀呢個，時段會按佢計）</div>
+          <div class="rs-opts">${PS_STAY_OPTS.map(([m, t]) => `<button class="rs-opt small${st.stay === m ? ' on' : ''}" data-stay="${m}">${t}</button>`).join('')}</div>
+          <div class="rs-label">邊日？</div>
+          <div class="rs-opts">${days.map((d, i) => `<button class="rs-opt small${st.day === d ? ' on' : ''}" data-day="${d}">${i === 0 ? '今日' : i === 1 ? '聽日' : psDayTxt(d + 'T04:00:00Z').replace(/（.）/, '')}<small>${psDayTxt(d + 'T04:00:00Z').match(/（.）/)[0]}</small></button>`).join('')}</div>
+          <div class="rs-label">幾點到？<span class="ps-hint">數字＝仲有幾多個預約名額</span></div>
+          ${!st.stay ? '<div class="ps-note">先揀泊幾耐。</div>' : st.slots === 'loading' || !st.slots ? '<div class="ps-load">讀緊時段…</div>' : st.slots.error ? `<div class="ps-err">${esc(st.slots.error)}</div>`
+            : st.slots.slots.length ? `<div class="rs-opts ps-slots">${st.slots.slots.map(x => `<button class="rs-opt small${st.slot === x.start ? ' on' : ''}" data-slot="${x.start}" ${x.left > 0 ? '' : 'disabled'}><b>${hhmm(x.start)}</b><small>${x.left > 0 ? `剩 ${x.left}` : '滿'}</small></button>`).join('')}</div>
+              <div class="ps-note">系統會喺到達前 15 分鐘先分配車位，早 60 分鐘內到都得。名額已經預留咗遲走緩衝（${st.slots.buffer_min} 分鐘），所以前一個人遲走都唔會冇位。</div>`
+            : '<div class="ps-note">呢日冇可以預約嘅時段。</div>'}`
+        : mode === 'book' ? `
           <div class="rs-label">幾耐到？${guess ? `<span class="ps-hint">📍 按你位置估計約 ${guess.m} 分鐘</span>` : ''}</div>
           <div class="rs-opts">${PS_ETA_OPTS.map(m => `<button class="rs-opt small${st.eta === m ? ' on' : ''}" data-eta="${m}">${m < 60 ? m + ' 分鐘' : m / 60 + ' 小時'}</button>`).join('')}</div>
           <div class="ps-note">車位會留到 <b>${hhmm(until)}</b>（預計 ${hhmm(eta)} 到 + ${l.grace_min} 分鐘寬限）</div>`
@@ -7465,7 +7515,7 @@
             <a class="fr-big" style="display:block;text-align:center;margin-top:10px;text-decoration:none" href="${psNav(l)}" target="_blank" rel="noopener">🧭 導航去 ${esc(l.name)}</a></div>`
         : `<div class="ps-queue-info">🚦 ${psType(st.type)}已滿．前面有 <b>${s.queue}</b> 人．估計等 <b>${psWaitTxt(s.wait_next, s)}</b>
             <small>${s.wait_next?.method === 'survival' ? '按呢個停車場以往嘅泊車時間同場內每架車已經泊咗幾耐預測。' : ''}唔使喺街上排隊：可以慢慢駛過去，輪到你會通知你，之後 ${me.call_window_min} 分鐘內入閘就得。</small></div>`}
-        ${mode === 'walk' ? '' : `<div class="rs-label">預計泊幾耐？（必填）<span class="ps-hint">排緊隊嘅人靠呢個估計幾時有位</span></div>
+        ${mode === 'walk' || mode === 'later' ? '' : `<div class="rs-label">預計泊幾耐？（必填）<span class="ps-hint">排緊隊嘅人靠呢個估計幾時有位</span></div>
         <div class="rs-opts">${PS_STAY_OPTS.map(([m, t]) => `<button class="rs-opt small${st.stay === m ? ' on' : ''}" data-stay="${m}">${t}</button>`).join('')}</div>`}
         ${mode === 'walk' ? '' : `<div class="rs-label">邊架車？</div>
         <div class="rs-opts">${me.vehicles.map(x => `<button class="rs-opt small${x.id === st.vehicle ? ' on' : ''}" data-v="${x.id}"><b>${esc(x.plate)}</b><small>${x.is_ev ? '⚡ 電動車' : '私家車'}</small></button>`).join('')}
@@ -7478,13 +7528,16 @@
         ${mode === 'walk' ? '' : `<div class="rs-label">付款</div>
         <div class="ps-note">${needCard ? '⚠️ 要先綁定信用卡（功能整緊）' : me.require_payment ? '💳 用你綁定咗嘅信用卡' : '🧪 示範模式：未接駁 Stripe，唔使綁卡，唔會真係收錢'}</div>
         <label class="ps-terms"><input type="checkbox" data-agree ${st.agree ? 'checked' : ''}>
-          <span>我明白：${mode === 'book' ? `如果 ${hhmm(until)} 之前都未入閘` : `叫到號之後 ${me.call_window_min} 分鐘內唔到`}，會預先授權並收取 <b>HK$${psNum(me.noshow_fee)}</b> 失約費。準時到或者提早取消就唔收。</span></label>
+          <span>我明白：${mode === 'later' ? (slotEnd ? `如果 ${psDayTxt(st.slot)} ${hhmm(slotEnd)} 之前都未入閘` : '如果過咗預約時間加寬限都未入閘') : mode === 'book' ? `如果 ${hhmm(until)} 之前都未入閘` : `叫到號之後 ${me.call_window_min} 分鐘內唔到`}，會預先授權並收取 <b>HK$${psNum(me.noshow_fee)}</b> 失約費。準時到或者提早取消就唔收。</span></label>
         <div class="ps-err" data-err>${errMsg ? esc(errMsg) : ''}</div>
-        <button class="fr-big${mode === 'queue' ? ' ps-q' : ''}" data-go ${!st.vehicle || !st.stay || evBad || needCard ? 'disabled' : ''}>${mode === 'book' ? '確認預約' : '確認遙距排隊'}</button>`}`;
+        <button class="fr-big${mode === 'queue' ? ' ps-q' : ''}" data-go ${!st.vehicle || !st.stay || evBad || needCard || (mode === 'later' && !st.slot) ? 'disabled' : ''}>${mode === 'later' ? (st.slot ? `確認預約 ${psDayTxt(st.slot)} ${hhmm(st.slot)}` : '請揀時段') : mode === 'book' ? '確認預約' : '確認遙距排隊'}</button>`}`;
 
       body.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { st.type = b.dataset.t; render(); });
       body.querySelectorAll('[data-eta]').forEach(b => b.onclick = () => { st.eta = +b.dataset.eta; render(); });
       body.querySelectorAll('[data-stay]').forEach(b => b.onclick = () => { st.stay = +b.dataset.stay; render(); });
+      body.querySelectorAll('[data-when]').forEach(b => b.onclick = () => { st.when = b.dataset.when; render(); });
+      body.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { st.day = b.dataset.day; st.slot = null; render(); });
+      body.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => { st.slot = b.dataset.slot; render(); });
       body.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { st.vehicle = +b.dataset.v; st.addCar = false; render(); });
       body.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { st.coupon = b.dataset.c; render(); });
       const addc = body.querySelector('[data-addcar]');
@@ -7513,13 +7566,16 @@
         const args = { p_location: l.id, p_vehicle: st.vehicle, p_space_type: st.type, p_user_coupon: st.coupon ? +st.coupon : null, p_accept_terms: true,
                        p_expected_min: st.stay };
         try {
-          const r = mode === 'book' ? await psRpc('ps_book', { ...args, p_eta_min: st.eta }) : await psRpc('ps_join_queue', args);
+          if (mode === 'later' && !st.slot) { body.querySelector('[data-err]').textContent = '請揀時段'; return; }
+          const r = mode === 'later' ? await psRpc('ps_book_slot', { ...args, p_start: st.slot })
+            : mode === 'book' ? await psRpc('ps_book', { ...args, p_eta_min: st.eta }) : await psRpc('ps_join_queue', args);
+          if (r.kind === 'slot_full') { st.slotsKey = ''; st.slot = null; toast('呢個時段啱啱滿咗，請揀另一個', 4000); render(); return; }
           if (r.kind === 'quota_full') {                                   // 預約名額啱啱滿咗：講明即場仲有位
             toast(`預約名額啱啱滿咗；即場仲有 ${r.free} 個位，可以直接駛去`, 5000);
             await psRefreshLocs(); psOpenBook(id, st); return;
           }
           psCloseSheet();
-          toast(r.kind === 'ticket' ? `🎫 攞咗籌：${r.ticket_no}，第 ${r.position} 位，估計等 ${psWaitTxt(r.wait, { queue: r.position - 1, turnover_min: (r.est_wait_min || 10) / r.position })}` : `✅ 已預約「${l.name}」，請喺 ${hhmm(r.hold_until)} 前入閘`, 6000);
+          toast(r.status === 'scheduled' ? `🗓️ 已預約「${l.name}」${psDayTxt(r.eta)} ${hhmm(r.eta)}，到時會自動分配車位` : r.kind === 'ticket' ? `🎫 攞咗籌：${r.ticket_no}，第 ${r.position} 位，估計等 ${psWaitTxt(r.wait, { queue: r.position - 1, turnover_min: (r.est_wait_min || 10) / r.position })}` : `✅ 已預約「${l.name}」，請喺 ${hhmm(r.hold_until)} 前入閘`, 6000);
           await Promise.all([psRefreshMe(), psRefreshLocs()]);
           goTab('parking');
           if ('Notification' in window && Notification.permission === 'default') askNotify();   // 叫號時要通知
@@ -7563,16 +7619,34 @@
       <div class="ps-sub">${sub}．可以慢慢駛過去，唔使喺街上等；輪到你會通知你</div>${acts}</div>`;
     if (a.status === 'checked_in') {
       const mins = Math.max(1, Math.ceil((Date.now() - Date.parse(a.start_time)) / 60000));
-      const fee = Math.max(1, Math.ceil(mins / 60)) * (+a.hourly_rate || 0);
+      const pk = PS.me?.parked && PS.me.parked.location.id === L.id ? PS.me.parked : null;
+      const bill = pk?.free_all ? 0 : Math.max(0, mins - (pk?.free_min || 0));
+      const fee = bill ? Math.max(1, Math.ceil(bill / 60)) * (+a.hourly_rate || 0) : 0;
       return `<div class="ps-card in">
         <div class="ps-t"><span>🅿️ 泊緊車</span><span>${esc(L.name)}</span></div>
-        <div class="ps-big">${mins < 60 ? mins + ' 分鐘' : Math.floor(mins / 60) + ' 小時 ' + (mins % 60) + ' 分'}<small>${hhmm(a.start_time)} 入閘．而家約 $${psNum(fee)}${a.coupon ? '（未減優惠）' : ''}</small></div>
-        ${bay}<div class="ps-sub">${sub}．出閘時自動計錢</div>${over}${acts}</div>`;
+        <div class="ps-big">${mins < 60 ? mins + ' 分鐘' : Math.floor(mins / 60) + ' 小時 ' + (mins % 60) + ' 分'}<small>${hhmm(a.start_time)} 入閘．而家約 $${psNum(fee)}${a.coupon ? '（未減優惠券）' : ''}</small></div>
+        ${bay}<div class="ps-sub">${sub}．出閘時自動計錢</div>${over}${pk ? psParkedOffers(pk) : ''}${acts}</div>`;
     }
+    if (a.status === 'scheduled') return `<div class="ps-card">
+      <div class="ps-t"><span>🗓️ 已預約將來時段</span><span>${esc(L.name)}</span></div>
+      <div class="ps-big">${psDayTxt(a.eta)} ${hhmm(a.eta)}<small>${hhmm(a.bind_at)} 自動分配車位．${hhmm(a.hold_until)} 前要入閘</small></div>
+      <div class="ps-sub">${sub}．早 60 分鐘內到都得，閘口會自動認車牌</div>${acts}</div>`;
     return `<div class="ps-card">
       <div class="ps-t"><span>📅 已預約</span><span>${esc(L.name)}</span></div>
       <div class="ps-big">請喺 ${hhmm(a.hold_until)} 前入閘<small>仲有 ${psLeft(a.hold_until)} 分鐘</small></div>${bay}
       <div class="ps-sub">${sub}．閘口會自動認車牌</div>${acts}</div>`;
+  }
+  // 泊緊車：呢個停車場嘅泊車優惠、已經賺咗幾多免費時間、出示優惠碼
+  function psParkedOffers(pk) {
+    const got = pk.free_all ? '已經全免 🎉' : pk.free_min ? `已免 ${psDur(pk.free_min)}` : '';
+    const code = PS.valCode && Date.parse(PS.valCode.expires_at) > Date.now() ? PS.valCode : (pk.code ? { code: pk.code, expires_at: pk.code_exp } : null);
+    return `<div class="ps-val">
+      <div class="ps-val-h"><b>🛍️ 泊車優惠</b>${got ? `<span class="ps-got">${got}</span>` : ''}</div>
+      ${pk.offers.length ? `<ul>${pk.offers.map(o => `<li><b>${esc(o.merchant)}</b>${o.district ? `<small>${esc(o.district)}</small>` : ''}：${psOfferTxt(o)}</li>`).join('')}</ul>`
+        : '<div class="ps-note">呢個停車場暫時未有合作商戶優惠。</div>'}
+      ${pk.validations.length ? `<div class="ps-note">${pk.validations.map(v => `✅ ${esc(v.merchant)} 消費 $${psNum(v.spend)} → ${v.free_min == null ? '全免' : '免 ' + psDur(v.free_min)}`).join('<br>')}</div>` : ''}
+      ${pk.offers.length && !pk.free_all ? (code ? `<div class="ps-code"><small>俾錢時畀店員睇：</small><b>${esc(code.code.replace(/(\d{3})(\d{3})/, '$1 $2'))}</b><small>${hhmm(code.expires_at)} 前有效．店員只會見到遮咗嘅車牌</small></div>`
+        : '<button class="mini-btn" data-ps-val="1">🛍️ 出示泊車優惠碼</button>') : ''}</div>`;
   }
   function psRecentHtml() {
     const h = PS.me?.history?.[0];
