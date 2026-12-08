@@ -2655,6 +2655,7 @@
       if (!res.ok) throw new Error(data.error ? data.error.message : res.status);
       if (!data.routes || !data.routes.length) { box.innerHTML = '<p>搵唔到路線</p>'; return; }
       const r = data.routes[0];
+      window.__uxLastDrive = { secs: parseInt(r.duration) || 0, at: Date.now(), lat: endPlace.lat, lng: endPlace.lng };   // v3
 
       const path = google.maps.geometry.encoding.decodePath(r.polyline.encodedPolyline);
       clearTrip();
@@ -8300,7 +8301,7 @@
   // 指令 1C：地圖圖層收納卡片 + 駕駛模式／搭車模式 一鍵預設
   // =====================================================================
   function applyLayerPreset(mode) {
-    const driveSet = new Set(['traffic', 'incidents', 'works', 'cams', 'speed', 'rlc', 'parks', 'tunnels']);
+    const driveSet = new Set(['traffic', 'incidents', 'works', 'cams', 'speed', 'rlc', 'parks', 'meters', 'tunnels']);
     const transitSet = new Set(['busstops', 'minibus', 'mtr', 'ferry', 'incidents']);
     const target = mode === 'drive' ? driveSet : transitSet;
 
@@ -8319,6 +8320,7 @@
       if (typeof live !== 'undefined') live.forEach(applyLiveVisibility);
       renderParks();
       renderMeters();
+      if (layers.meters && !meters.length && !metersLoading) loadMeters();   // v3：駕駛模式要睇咪錶
       ['incidents', 'works', 'tunnels'].forEach(showLayer);
     }
     document.querySelectorAll('#ux-presets button[data-preset]').forEach(b =>
@@ -8928,4 +8930,929 @@
 })();
 </script>
 <!-- ==================== UX v2 升級補丁 結束 ==================== -->
+  <!-- ==================== UX v3：泊車目標監察 + 實時乘車排序 開始 ==================== -->
+<style id="ux-v3-style">
+  /* ===== 泊車建議 ===== */
+  .ux3-pk { display: flex; gap: 8px; align-items: center; }
+  .ux3-pk.ux3-is-tgt { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent) inset; }
+  .ux3-acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; flex-shrink: 0; }
+  .ux3-go { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; padding: 4px 10px; border-radius: 8px;
+    border: 1px solid var(--accent); background: rgba(77,163,255,0.14); color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+    white-space: nowrap; text-decoration: none; }
+  .ux3-go:hover { background: rgba(77,163,255,0.26); }
+  .ux3-go.ps { border-color: #7c4dff; background: rgba(124,77,255,0.18); }
+  .ux3-go.warn { border-color: var(--amber); background: rgba(242,153,0,0.16); }
+  .ux3-tier { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 6px; margin-left: 6px; vertical-align: 1px; }
+  .ux3-t-ok { background: rgba(52,199,89,0.16); color: var(--green); }
+  .ux3-t-warn { background: rgba(242,153,0,0.18); color: var(--amber); }
+  .ux3-t-bad { background: rgba(229,57,53,0.16); color: var(--red); }
+  .ux3-t-ps { background: rgba(124,77,255,0.2); color: #b39dff; }
+  .ux3-t- { background: var(--panel2); color: var(--muted); }
+  body.ui-light .ux3-t-ps { color: #5e35b1; }
+  .ux3-note { font-size: 12px; color: var(--muted); margin: 6px 0 2px; line-height: 1.5; }
+
+  /* ===== 泊車目標橫額（地圖上面） ===== */
+  #ux3-target { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 20; width: min(540px, calc(100% - 20px));
+    background: var(--panel); color: var(--text); border: 2px solid var(--green); border-radius: 12px; padding: 8px 10px 9px;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.35); font-size: 13px; line-height: 1.45; display: none; }
+  #ux3-target.show { display: block; }
+  #ux3-target.risk { border-color: var(--amber); }
+  #ux3-target.full { border-color: var(--red); }
+  #ux3-target.unknown { border-color: var(--line); }
+  .ux3-bar-h { display: flex; align-items: center; gap: 8px; }
+  .ux3-bar-h b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .ux3-bar-h .k { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .ux3-x { background: none; border: none; color: var(--muted); font-size: 16px; cursor: pointer; min-width: 32px; min-height: 32px; }
+  .ux3-bar-s { margin: 2px 0 4px; }
+  .ux3-bar-s .st { font-weight: 700; }
+  #ux3-target.ok .st { color: var(--green); }
+  #ux3-target.risk .st { color: var(--amber); }
+  #ux3-target.full .st { color: var(--red); }
+  .ux3-bar-alt { margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: var(--panel2); }
+  .ux3-bar-b { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ux3-bar-n { font-size: 11px; color: var(--muted); margin-top: 5px; }
+  @keyframes ux3-shake { 0%, 100% { transform: translateX(-50%); } 25% { transform: translateX(calc(-50% - 6px)); } 75% { transform: translateX(calc(-50% + 6px)); } }
+  #ux3-target.alert { animation: ux3-shake 0.35s 2; }
+  @keyframes ux3-shake-m { 0%, 100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  @media (prefers-reduced-motion: reduce) { #ux3-target.alert { animation: none; } }
+
+  /* ===== 乘車：按實際到達時間排 ===== */
+  .ux3-fare { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; font-size: 13px; }
+  .ux3-fare .seg button { padding: 4px 10px; }
+  .ux3-opt .top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .ux3-dur { color: var(--muted); font-size: 13px; }
+  .ux3-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 4px; }
+  .ux3-n { font-weight: 700; color: var(--text); }
+  .ux3-tag { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--panel2); color: var(--text); }
+  .ux3-tag.fast { background: rgba(52,199,89,0.18); color: var(--green); }
+  .ux3-plan { margin: 5px 0 3px; font-size: 12.5px; line-height: 1.55; }
+  .ux3-plan div { display: flex; gap: 4px; }
+  .ux3-plan .ok { color: var(--green); } .ux3-plan .warn { color: var(--amber); } .ux3-plan .bad { color: var(--red); }
+  .ux3-plan .src { color: var(--muted); font-size: 11.5px; }
+  .ux3-meta { color: var(--muted); }
+  body.ui-light .ux3-opt .leg:not([style]) { background: var(--panel2); color: var(--text); }   /* 淺色模式：步行格睇得清 */
+  .ux3-src { font-size: 11px; margin-left: auto; color: var(--muted); }
+
+  @media (max-width: 767px) {
+    .ux3-go, .ux3-x, .ux3-fare .seg button { min-height: 44px; min-width: 44px; }
+    #ux3-target { top: 56px; left: 10px; transform: none; width: calc(100% - 72px); font-size: 12.5px; padding: 6px 8px 7px; }   /* 右邊留位畀地圖掣 */
+    #ux3-target.alert { animation-name: ux3-shake-m; }
+    .ux3-bar-n { display: none; }
+    .ux3-bar-alt { padding: 4px 6px; }
+    .ux3-pk { flex-wrap: wrap; }
+    .ux3-acts { flex-direction: row; width: 100%; }
+    .ux3-acts .ux3-go { flex: 1; }
+  }
+</style>
+<script id="ux-v3-script">
+(() => {
+  'use strict';
+  const LS3 = {
+    get(k, d) { try { const v = localStorage.getItem('ux3-' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { if (v === null) localStorage.removeItem('ux3-' + k); else localStorage.setItem('ux3-' + k, JSON.stringify(v)); } catch {} }
+  };
+  const MIN = 60000;
+  const samePt = (a, b) => !!(a && b) && distM(a.lat, a.lng, b.lat, b.lng) < 25;
+  const round1 = x => Math.round(x * 10) / 10;
+  const navUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`;
+  const psOn = () => typeof PS !== 'undefined' && PS;
+  // 狀態（放最頂，避免未宣告就用）
+  let target = null, pending = null, altNow = null;
+  let tSearch = 0, tTimer = null, tOpts = [], userPicked = false, selKey = null;
+
+  // =====================================================================
+  // A. 駕駛：空位趨勢、到達時間、泊車建議重新排序
+  // =====================================================================
+
+  // 每次停車場空位更新就記低（最近 40 分鐘），用嚟推算「到嗰陣仲有幾多個位」
+  const vacHist = new Map();
+  function recordVac() {
+    const now = Date.now();
+    parks.forEach(p => {
+      if (p.vacType !== 'A' || !(p.vacancy >= 0)) return;
+      const h = vacHist.get(p.id) || [];
+      const last = h[h.length - 1];
+      if (last && now - last.t < 50000) { last.t = now; last.v = p.vacancy; } else h.push({ t: now, v: p.vacancy });
+      while (h.length && now - h[0].t > 40 * MIN) h.shift();
+      vacHist.set(p.id, h);
+    });
+  }
+  const trendSpan = id => { const h = vacHist.get(id) || []; return h.length > 1 ? Math.round((h[h.length - 1].t - h[0].t) / MIN) : 0; };
+
+  // 到嗰陣估計有幾多個位：有歷史規律（predict_carparks.json）用規律；冇就用最近空位變化嘅趨勢；再冇就用而家
+  function projectVac(p, mins) {
+    if (p.vacType !== 'A' || !(p.vacancy >= 0)) return null;
+    if (!mins || mins < 3) return { v: p.vacancy, how: 'now' };
+    try { const ml = typeof predictPark === 'function' ? predictPark(p, Math.round(mins)) : null; if (ml != null) return { v: ml, how: 'ml' }; } catch {}
+    const h = vacHist.get(p.id) || [];
+    if (h.length >= 3 && h[h.length - 1].t - h[0].t >= 5 * MIN) {
+      const n = h.length, mx = h.reduce((s, x) => s + x.t, 0) / n, my = h.reduce((s, x) => s + x.v, 0) / n;
+      let sxy = 0, sxx = 0;
+      h.forEach(x => { sxy += (x.t - mx) * (x.v - my); sxx += (x.t - mx) ** 2; });
+      const perMin = sxx ? sxy / sxx * MIN : 0;
+      const cap = p.car && p.car.space > 0 ? p.car.space : Infinity;
+      return { v: Math.max(0, Math.min(cap, Math.round(p.vacancy + perMin * mins))), how: 'trend', perMin };
+    }
+    return { v: p.vacancy, how: 'now' };
+  }
+
+  // 由而家位置（或者起點）揸車去某點要幾耐：有啱啱計好嘅駕駛路線就用路線時間，冇就用直線距離估
+  function etaMinTo(pt) {
+    if (!pt) return null;
+    const ld = window.__uxLastDrive;
+    if (ld && samePt(ld, pt) && Date.now() - ld.at < 30 * MIN) return Math.max(0, Math.round(ld.secs / 60 - (Date.now() - ld.at) / MIN));
+    const from = (startPlace && !samePt(startPlace, pt)) ? startPlace : myLoc;
+    if (!from) return null;
+    const km = distM(from.lat, from.lng, pt.lat, pt.lng) * 1.35 / 1000;
+    return Math.max(3, Math.round(km / 22 * 60));                 // 市區平均約 22 km/h
+  }
+  const etaIsRoute = pt => { const ld = window.__uxLastDrive; return !!(ld && samePt(ld, pt) && Date.now() - ld.at < 30 * MIN); };
+
+  // 目的地附近停車場排名：ParkSmart 可預約 → 估計到嗰陣仲有位 → 步行近
+  function parkOptions(here, eta) {
+    const out = [];
+    const ps = psOn();
+    parks.forEach(p => {
+      const d = distM(here.lat, here.lng, p.lat, p.lng), w = walkMin(d);
+      if (w > WALK_MAX_MIN) return;
+      const l = ps && ps.byExt ? ps.byExt[p.id] : null;
+      const st = vacState(p), proj = projectVac(p, eta);
+      let tier, label, cls;
+      if (l && psBk(l.regular) > 0) { tier = 0; label = '可預約．保證有位'; cls = 'ps'; }
+      else if (st === 'full') { tier = 6; label = '已滿'; cls = 'bad'; }
+      else if (st === 'unknown') { tier = 4; label = '冇實時空位'; cls = ''; }
+      else if (p.vacType !== 'A') { tier = 2; label = '有位'; cls = 'ok'; }
+      else {
+        const v = proj ? proj.v : p.vacancy;
+        if (v >= 10) { tier = 1; label = '穩陣'; cls = 'ok'; }
+        else if (v >= 3) { tier = 2; label = '有位但唔多'; cls = 'warn'; }
+        else if (v >= 1) { tier = 3; label = '好快滿'; cls = 'warn'; }
+        else { tier = 5; label = '估計到嗰陣會滿'; cls = 'bad'; }
+      }
+      out.push({ kind: 'park', p, l, w, tier, label, cls, proj, name: p.name, lat: p.lat, lng: p.lng });
+    });
+    // ParkSmart 自己嘅停車場（冇連政府停車場編號）
+    (ps && ps.locs || []).forEach(l => {
+      if (!l.regular || (l.ext_park_id && parkById[l.ext_park_id])) return;
+      const w = walkMin(distM(here.lat, here.lng, l.lat, l.lng));
+      if (w > WALK_MAX_MIN) return;
+      const bk = psBk(l.regular), free = l.regular.free || 0;
+      out.push({ kind: 'ps', l, w, tier: bk > 0 ? 0 : free > 0 ? 2 : 6, label: bk > 0 ? '可預約．保證有位' : free > 0 ? '預約名額滿．即場有位' : '已滿',
+                 cls: bk > 0 ? 'ps' : free > 0 ? 'warn' : 'bad', name: l.name, lat: l.lat, lng: l.lng, bk, free });
+    });
+    return out.sort((a, b) => a.tier - b.tier || a.w - b.w);
+  }
+
+  // 咪錶按街道歸納：空位 3 個或以上嘅街「較穩陣」排先（單一錶位隨時俾人泊咗）
+  function meterStreets(here) {
+    const st = {};
+    meters.forEach(m => {
+      if (m.vtype !== 'A') return;
+      const d = distM(here.lat, here.lng, m.lat, m.lng), w = walkMin(d);
+      if (w > WALK_MAX_MIN) return;
+      const k = m.street || '其他';
+      const s = st[k] || (st[k] = { kind: 'meter', name: k, n: 0, total: 0, w: Infinity, lpps: new Set(), best: null, bestD: Infinity, list: [] });
+      s.total++;
+      if (m.occ === 'V') { s.n++; s.lpps.add(m.lpp); s.list.push(m); if (d < s.bestD) { s.bestD = d; s.best = m; s.w = w; } }
+    });
+    return Object.values(st).filter(s => s.n > 0)
+      .map(s => Object.assign(s, { tier: s.n >= 3 ? 1 : s.n === 2 ? 2 : 3, lat: s.best.lat, lng: s.best.lng }))
+      .sort((a, b) => a.tier - b.tier || a.w - b.w || b.n - a.n);
+  }
+
+  let meterOccAt = 0;
+  const meterAgeTxt = () => meterOccAt ? `${Math.max(0, Math.round((Date.now() - meterOccAt) / MIN))} 分鐘前讀取` : '未讀到';
+
+  let sugg = { here: null, parks: [], streets: [] };
+  computeDestSuggestions = function () {
+    const box = $('dest-suggest');
+    parks.forEach(p => { p.recommended = false; });
+    meters.forEach(m => { m.recommended = false; });
+    if (travelMode !== 'drive' || !endPlace) {
+      if (box) box.innerHTML = '';
+      renderParks(); renderMeters();
+      return;
+    }
+    if (!meters.length && !metersLoading && Date.now() - meterFailAt > 60000) loadMeters();   // 載完會再叫返呢個 function
+
+    // 揸緊車去停車場（泊好再行去目的地）：建議用返真正目的地做中心
+    const plan = typeof parkPlan !== 'undefined' && parkPlan && samePt(parkPlan.spot, endPlace) ? parkPlan : null;
+    const here = plan ? plan.dest : endPlace;
+    const driveTo = plan ? plan.spot : endPlace;
+    const eta = etaMinTo(driveTo);
+    const opts = parkOptions(here, eta).slice(0, 8);
+    const sts = meters.length ? meterStreets(here).slice(0, 8) : [];
+    sugg = { here, parks: opts, streets: sts };
+    opts.forEach(o => { if (o.p) o.p.recommended = true; });
+    let nRec = 0;
+    sts.forEach(s => s.list.forEach(m => { if (nRec < 150) { m.recommended = true; nRec++; } }));
+
+    const tgt = target;
+    const isT = o => tgt && samePt(tgt, o);
+    const etaLine = eta != null
+      ? `按你大約 <b>${eta} 分鐘</b>後到（${etaIsRoute(driveTo) ? '駕駛路線時間' : '按距離估算'}）估計空位`
+      : '未知你幾時到，暫時按而家空位排';
+    const parkHtmlList = opts.length ? opts.map((o, i) => {
+      let now;
+      if (o.kind === 'ps') now = `ParkSmart：可預約 ${o.bk} 個．即場 ${o.free} 個`;
+      else if (o.p.vacType === 'A' && o.p.vacancy >= 0) now = `而家 ${o.p.vacancy} 個位`;
+      else now = `而家：${vacLabel(o.p)}`;
+      const fut = o.proj && o.proj.how !== 'now' && eta ? `．到嗰陣約 <span class="ux3-n">${o.proj.v}</span> 個（${o.proj.how === 'ml' ? '按過往規律' : `按近 ${trendSpan(o.p.id)} 分鐘變化`}）` : '';
+      const hourly = o.p ? (o.p.car.hourlyCharges || [])[0] : null;
+      const tags = o.p ? [hasEV(o.p) ? '⚡ 充電' : '', minHeight(o.p) ? `高 ${minHeight(o.p)} 米` : '', hourly ? `$${hourly.price}/小時起` : '']
+        .filter(Boolean).map(t => `<span>${t}</span>`).join('') : `<span>$${psNum(o.l.hourly_rate)}/小時</span>`;
+      const psId = o.kind === 'ps' ? o.l.id : o.l ? o.l.id : null;
+      const canBook = psId && (o.kind === 'ps' ? o.bk > 0 : psBk(o.l.regular) > 0);
+      return `<div class="item park-item ux3-pk${isT(o) ? ' ux3-is-tgt' : ''}" data-ux3-p="${i}">
+        <div style="flex:1;min-width:0"><b>${isT(o) ? '🎯 ' : ''}${esc(o.name)}</b><span class="ux3-tier ux3-t-${o.cls}">${o.label}</span>
+          <small>🚶 步行約 ${o.w} 分鐘．${now}${fut}</small><div class="tags">${tags}</div></div>
+        <div class="ux3-acts">${canBook ? `<button type="button" class="ux3-go ps" data-ps-open="${psId}">📅 預約</button>` : ''}
+          <button type="button" class="ux3-go" data-ux3-drive="p${i}">🚗 揸車去</button></div>
+      </div>`;
+    }).join('') : '<div class="empty">15 分鐘步程內冇停車場資料</div>';
+
+    const meterHtmlList = !meters.length
+      ? (metersLoading ? '<div class="ux-skel"></div><div class="ux-skel"></div>' : '<div class="empty">⏳ 咪錶資料載入中…</div>')
+      : sts.length ? sts.map((s, i) => `
+        <div class="item ux3-pk${isT(s) || (tgt && tgt.kind === 'meter' && tgt.street === s.name) ? ' ux3-is-tgt' : ''}" data-ux3-m="${i}">
+          <div style="flex:1;min-width:0"><b>${esc(s.name)}</b><span class="ux3-tier ux3-t-${s.n >= 3 ? 'ok' : 'warn'}">${s.n >= 3 ? '較穩陣' : `得 ${s.n} 個，可能俾人泊咗`}</span>
+            <small>🚶 最近步行約 ${s.w} 分鐘．<span class="ux3-n">${s.n}</span> 個空位（呢段共 ${s.total} 個錶位）．最多泊 ${[...s.lpps].sort((a, b) => a - b).map(lppText).join('／')}</small></div>
+          <div class="ux3-acts"><button type="button" class="ux3-go" data-ux3-drive="m${i}">🚗 揸車去</button></div>
+        </div>`).join('')
+      : '<div class="empty">15 分鐘步程內暫時冇空嘅私家車咪錶</div>';
+
+    box.innerHTML = `
+      <h3>🅿️ 「${esc(here.name)}」附近泊車建議（步行 ${WALK_MAX_MIN} 分鐘內）</h3>
+      <div class="src">${etaLine}．✅ 可預約嘅排最先（預約咗保證有位），其次係估計到嗰陣仲有位嘅</div>
+      <div class="label">停車場</div>${parkHtmlList}
+      <div class="label">咪錶（私家車）</div>${meterHtmlList}
+      <div class="ux3-note">咪錶佔用：${meterAgeTxt()}。政府數據本身有幾分鐘延遲，單一錶位隨時俾人泊咗，建議揀「較穩陣」嘅街，同埋記住一個後備停車場。撳「🚗 揸車去」之後系統會一路幫你睇住，滿咗會即刻建議第二度。</div>`;
+
+    box.querySelectorAll('[data-ux3-p]').forEach(el => {
+      el.onclick = e => {
+        if (e.target.closest('button,a')) return;
+        const o = opts[+el.dataset.ux3P];
+        if (o.kind === 'ps') { if (typeof psOpenLocPopup === 'function') psOpenLocPopup(o.l.id); return; }
+        map.setCenter({ lat: o.lat, lng: o.lng }); map.setZoom(17);
+        setTimeout(() => { renderParks(); if (o.p.marker) openPark(o.p); }, 300);
+      };
+    });
+    box.querySelectorAll('[data-ux3-m]').forEach(el => {
+      el.onclick = e => {
+        if (e.target.closest('button,a')) return;
+        const m = sts[+el.dataset.ux3M].best;
+        map.setCenter({ lat: m.lat, lng: m.lng }); map.setZoom(18);
+        setTimeout(() => { renderMeters(); if (m.marker) openMeter(m); }, 300);
+      };
+    });
+    box.querySelectorAll('[data-ux3-drive]').forEach(b => {
+      b.onclick = e => {
+        e.stopPropagation();
+        const k = b.dataset.ux3Drive, o = k[0] === 'p' ? opts[+k.slice(1)] : sts[+k.slice(1)];
+        goPark(o, here);
+      };
+    });
+    renderParks();
+    renderMeters();
+  };
+
+  // 由建議／後備選擇變成「去呢度泊車」嘅地點
+  function spotOf(o) {
+    if (o.kind === 'meter') return { name: `${o.name}咪錶`, lat: o.best.lat, lng: o.best.lng, kind: 'meter', street: o.name };
+    if (o.kind === 'ps') return { name: o.name, lat: o.lat, lng: o.lng, kind: 'park', psId: o.l.id };
+    return { name: o.name, lat: o.lat, lng: o.lng, kind: 'park', parkId: o.p.id, psId: o.l ? o.l.id : null };
+  }
+  function goPark(o, here) {
+    const spot = spotOf(o);
+    pending = { spot, dest: here || null };
+    if (here && !samePt(endPlace, here)) endPlace = here;   // goHere 會用 endPlace 做「泊好車再行去」嘅目的地
+    goHere(spot, 'drive');
+  }
+
+  // =====================================================================
+  // B. 泊車目標：一路幫你睇住，滿咗即刻提你同建議第二度
+  // =====================================================================
+  const saveTarget = () => LS3.set('target', target ? { ...target, alerted: undefined } : null);
+
+  function setTarget(spot, dest, etaAt) {
+    const t = { name: spot.name, lat: spot.lat, lng: spot.lng, kind: spot.kind === 'meter' ? 'meter' : 'park',
+                dest: dest && !samePt(dest, spot) ? { name: dest.name, lat: dest.lat, lng: dest.lng } : null,
+                etaAt: etaAt || Date.now() + 15 * MIN, setAt: Date.now(), state: null };
+    if (t.kind === 'park') {
+      const p = spot.parkId ? parkById[spot.parkId] : parks.find(x => samePt(x, spot));
+      t.parkId = p ? p.id : null;
+      const ps = psOn();
+      t.psId = spot.psId || (p && ps && ps.byExt && ps.byExt[p.id] ? ps.byExt[p.id].id : null)
+        || (ps && (ps.locs || []).find(l => samePt(l, spot)) || {}).id || null;
+      if (!t.parkId && t.psId) t.kind = 'ps';
+    } else {
+      const m = meters.find(x => samePt(x, spot));
+      t.street = spot.street || (m ? m.street : '') || '';
+    }
+    target = t;
+    saveTarget();
+    evaluate(true);
+    if (endPlace) computeDestSuggestions();
+  }
+  function clearTarget() {
+    target = null;
+    saveTarget();
+    renderBanner();
+  }
+
+  function status(t) {
+    const left = Math.max(0, Math.round((t.etaAt - Date.now()) / MIN));
+    const ps = psOn();
+    if (t.psId && ps && ps.me && ps.me.active && ps.me.active.location && ps.me.active.location.id === t.psId)
+      return { st: 'ok', txt: '你已經預約咗，車位會留俾你', left };
+    if (t.kind === 'ps') {
+      const l = ps && ps.byId ? ps.byId[t.psId] : null;
+      if (!l || !l.regular) return { st: 'unknown', txt: '讀緊 ParkSmart 空位…', left };
+      const bk = psBk(l.regular), free = l.regular.free || 0;
+      if (bk > 0) return { st: 'ok', txt: `可預約 ${bk} 個（預約咗就保證有位）`, left, canBook: true };
+      if (free > 0) return { st: 'risk', txt: `預約名額滿，即場仲有 ${free} 個`, left };
+      return { st: 'full', txt: '已經滿咗', left };
+    }
+    if (t.kind === 'park') {
+      const p = parkById[t.parkId];
+      if (!p) return { st: 'unknown', txt: '讀緊停車場資料…', left };
+      const book = t.psId && ps && ps.byId && ps.byId[t.psId] && psBk(ps.byId[t.psId].regular) > 0;
+      const s = vacState(p);
+      if (s === 'unknown') return { st: 'unknown', txt: '呢個停車場冇實時空位資料', left, canBook: book };
+      if (s === 'full') return { st: 'full', txt: '而家已經滿咗', left, canBook: book };
+      if (p.vacType !== 'A') return { st: 'ok', txt: '有位', left, canBook: book };
+      const pr = projectVac(p, left);
+      const fut = pr && pr.how !== 'now' ? `，到嗰陣估計約 ${pr.v} 個` : '';
+      if (p.vacancy <= 3 || (pr && pr.v <= 2)) return { st: 'risk', txt: `而家得 ${p.vacancy} 個位${fut}`, left, canBook: book };
+      return { st: 'ok', txt: `而家 ${p.vacancy} 個位${fut}`, left, canBook: book };
+    }
+    // 咪錶：睇同一條街 300 米內
+    const near = meters.filter(m => m.vtype === 'A' && (!t.street || m.street === t.street) && distM(m.lat, m.lng, t.lat, t.lng) < 300);
+    if (!near.length) return { st: 'unknown', txt: meters.length ? '附近冇錶位資料' : '咪錶資料載入中…', left };
+    const n = near.filter(m => m.occ === 'V').length;
+    const where = t.street || '附近';
+    if (!n) return { st: 'full', txt: `${where}嘅錶位而家全部有人泊`, left };
+    if (n <= 2) return { st: 'risk', txt: `${where}得返 ${n} 個空錶位`, left };
+    return { st: 'ok', txt: `${where}有 ${n} 個空錶位`, left };
+  }
+
+  // 後備：用返真正目的地（冇就用目標本身）做中心，揀估計到嗰陣仲有位嘅
+  function bestAlt(t, left) {
+    const here = t.dest || { name: t.name, lat: t.lat, lng: t.lng };
+    const cands = parkOptions(here, left).filter(o => o.tier <= 2 && !samePt(o, t))
+      .map(o => ({ ...o, score: o.tier + o.w / 30 }));
+    if (meters.length) meterStreets(here).filter(s => s.n >= 3 && !(t.kind === 'meter' && s.name === t.street))
+      .forEach(s => cands.push({ ...s, score: s.tier + 0.5 + s.w / 30 }));
+    cands.sort((a, b) => a.score - b.score);
+    const o = cands[0];
+    if (!o) return null;
+    const desc = o.kind === 'meter' ? `${o.n} 個空錶位．離目的地步行約 ${o.w} 分鐘`
+      : o.kind === 'ps' ? `ParkSmart ${o.bk > 0 ? `可預約 ${o.bk} 個` : `即場 ${o.free} 個`}．步行約 ${o.w} 分鐘`
+      : `${o.l && psBk(o.l.regular) > 0 ? '可預約保證有位．' : ''}${o.p.vacType === 'A' && o.p.vacancy >= 0 ? `而家 ${o.p.vacancy} 個位` : vacLabel(o.p)}．步行約 ${o.w} 分鐘`;
+    return { o, desc, name: o.kind === 'meter' ? `${o.name}咪錶` : o.name, lat: o.lat, lng: o.lng, here };
+  }
+
+  function evaluate(quiet) {
+    if (!target) { renderBanner(); return; }
+    if (Date.now() > target.etaAt + 45 * MIN) { clearTarget(); return; }
+    const s = status(target);
+    const prev = target.state;
+    target.state = s.st;
+    altNow = s.st === 'risk' || s.st === 'full' ? bestAlt(target, s.left) : null;
+    renderBanner(s);
+    const worse = (s.st === 'full' && prev !== 'full') || (s.st === 'risk' && (prev === 'ok' || prev === 'unknown'));
+    if (worse && (!quiet || s.st === 'full')) alertUser(s);
+    saveTarget();
+  }
+
+  function alertUser(s) {
+    const msg = `${target.name}${s.st === 'full' ? '已經滿咗' : '就快滿'}${altNow ? `，建議改去 ${altNow.name}` : ''}`;
+    toast(`⚠️ ${msg}`, 8000);
+    try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([250, 120, 250]); } catch {}
+    const el = $('ux3-target');
+    if (el) { el.classList.remove('alert'); void el.offsetWidth; el.classList.add('alert'); }
+    if (document.visibilityState !== 'visible') notify('🅿️ 泊車目標有變', msg);
+  }
+  function notify(title, body) {
+    try {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      if (typeof swReg !== 'undefined' && swReg && swReg.showNotification) swReg.showNotification(title, { body, tag: 'ux3-park', renotify: true });
+      else new Notification(title, { body, tag: 'ux3-park' });
+    } catch {}
+  }
+
+  function renderBanner(s) {
+    let el = $('ux3-target');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ux3-target';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      ($('mapwrap') || document.body).appendChild(el);
+      el.addEventListener('click', onBannerClick);
+    }
+    if (!target) { el.className = ''; el.innerHTML = ''; return; }
+    s = s || status(target);
+    const icon = { ok: '✅', risk: '⚠️', full: '⛔', unknown: '⏳' }[s.st];
+    const a = altNow;
+    el.className = `show ${s.st}`;
+    el.innerHTML = `
+      <div class="ux3-bar-h"><span class="k">🎯 泊車目標</span><b>${esc(target.name)}</b>
+        <button type="button" class="ux3-x" data-ux3-x aria-label="取消泊車目標">✕</button></div>
+      <div class="ux3-bar-s"><span class="st">${icon} ${esc(s.txt)}</span>．預計 ${hhmm(target.etaAt)} 到（約 ${s.left} 分鐘）${target.dest ? `．泊好行去「${esc(target.dest.name)}」` : ''}</div>
+      ${a ? `<div class="ux3-bar-alt">👉 建議改去 <b>${esc(a.name)}</b>：${esc(a.desc)}</div>` : ''}
+      <div class="ux3-bar-b">
+        ${a ? `<button type="button" class="ux3-go warn" data-ux3-alt>🔁 改去呢度</button>
+               <a class="ux3-go" href="${navUrl(a)}" target="_blank" rel="noopener" data-ux3-altnav>🧭 導航去新地方</a>`
+            : `<a class="ux3-go" href="${navUrl(target)}" target="_blank" rel="noopener">🧭 導航</a>`}
+        ${s.canBook && target.psId ? `<button type="button" class="ux3-go ps" data-ps-open="${target.psId}">📅 預約保證有位</button>` : ''}
+      </div>
+      <div class="ux3-bar-n">每 2 分鐘自動再查；用緊 Google Maps 導航嘅話，切返嚟呢個網頁就會即刻再查一次。</div>`;
+  }
+
+  function onBannerClick(e) {
+    if (e.target.closest('[data-ux3-x]')) { clearTarget(); return; }
+    if (e.target.closest('[data-ux3-alt]') && altNow) { const a = altNow; goPark(a.o, target && target.dest ? target.dest : a.here); return; }
+    if (e.target.closest('[data-ux3-altnav]') && altNow) {
+      const a = altNow, dest = target && target.dest;
+      setTarget(spotOf(a.o), dest, Date.now() + (etaMinTo(a) ?? 10) * MIN);
+    }
+  }
+
+  // 揸車路線計好之後：如果終點係停車場／咪錶，就設為泊車目標
+  const _getDriveRoute = getDriveRoute;
+  getDriveRoute = async function () {
+    const r = await _getDriveRoute.apply(this, arguments);
+    try {
+      if (endPlace && travelMode === 'drive' && (endPlace.kind === 'park' || endPlace.kind === 'meter')) {
+        const ld = window.__uxLastDrive;
+        const etaAt = ld && samePt(ld, endPlace) ? ld.at + ld.secs * 1000 : Date.now() + (etaMinTo(endPlace) ?? 15) * MIN;
+        const dest = parkPlan && samePt(parkPlan.spot, endPlace) ? parkPlan.dest : pending && samePt(pending.spot, endPlace) ? pending.dest : null;
+        const spot = pending && samePt(pending.spot, endPlace) ? pending.spot : endPlace;
+        pending = null;
+        setTarget(spot, dest, etaAt);
+      } else if (endPlace && travelMode === 'drive') computeDestSuggestions();   // 用真實駕駛時間重新估「到嗰陣」嘅空位
+    } catch (e) { console.warn('泊車目標', e); }
+    return r;
+  };
+
+  // 停車場清單嘅「🧭 導航」：一樣記住做目標（打開 Google Maps 之前）
+  document.addEventListener('click', e => {
+    const a = e.target.closest('#park-list .ux-nav-btn');
+    if (!a) return;
+    const m = /destination=([-\d.]+),([-\d.]+)/.exec(a.href);
+    if (!m) return;
+    const p = parks.find(x => distM(x.lat, x.lng, +m[1], +m[2]) < 20);
+    if (!p) return;
+    const spot = { name: p.name, lat: p.lat, lng: p.lng, kind: 'park', parkId: p.id };
+    const dest = endPlace && !samePt(endPlace, spot) && distM(endPlace.lat, endPlace.lng, p.lat, p.lng) < 2500 ? endPlace : null;
+    setTarget(spot, dest, Date.now() + (etaMinTo(spot) ?? 15) * MIN);
+  }, true);
+
+  // 資料更新：停車場空位、咪錶佔用、ParkSmart
+  const _loadParkVacancy = loadParkVacancy;
+  loadParkVacancy = async function () {
+    const r = await _loadParkVacancy.apply(this, arguments);
+    recordVac();
+    if (target) evaluate();
+    return r;
+  };
+  const _loadMeterOccupancy = loadMeterOccupancy;
+  loadMeterOccupancy = async function () {
+    const r = await _loadMeterOccupancy.apply(this, arguments);
+    if (meters.some(m => m.occ !== 'U')) meterOccAt = Date.now();
+    if (target) evaluate();
+    return r;
+  };
+  if (typeof psRefreshLocs === 'function') {
+    const _psRefreshLocs = psRefreshLocs;
+    psRefreshLocs = async function () { const r = await _psRefreshLocs.apply(this, arguments); if (target) evaluate(); return r; };
+  }
+
+  // 由 Google Maps 切返嚟：即刻再讀一次
+  let lastReturn = 0;
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || !target || Date.now() - lastReturn < 20000) return;
+    lastReturn = Date.now();
+    try {
+      const jobs = [];
+      if (target.kind === 'meter') { if (meters.length) jobs.push(loadMeterOccupancy()); else jobs.push(loadMeters()); }
+      else jobs.push(loadParkVacancy());
+      if (target.psId && typeof psRefreshLocs === 'function') jobs.push(psRefreshLocs());
+      await Promise.allSettled(jobs);
+    } catch {}
+    evaluate();
+    toast('🔄 已即時更新泊車目標嘅空位', 2500);
+  });
+  setInterval(() => { if (target) evaluate(); }, 30000);
+
+  $('cancel-trip')?.addEventListener('click', () => clearTarget());
+  const _setMode = setMode;
+  setMode = function (mode) {
+    _setMode(mode);
+    if (mode === 'transit' && target) clearTarget();
+    if (mode !== 'transit') clearInterval(tTimer);
+  };
+
+  // 重新載入網頁（例如 iPhone 由 Google Maps 返嚟會重新開）：還原目標
+  (function restore() {
+    const t = LS3.get('target', null);
+    if (!t || !(t.etaAt + 45 * MIN > Date.now())) { LS3.set('target', null); return; }
+    target = t;
+    target.state = null;
+    let tries = 0;
+    const wait = () => {
+      const ready = t.kind === 'meter' ? meters.length : t.kind === 'ps' ? (psOn() && PS.locs.length) : parks.length;
+      if (ready || ++tries > 40) { evaluate(true); return; }
+      setTimeout(wait, 1000);
+    };
+    renderBanner({ st: 'unknown', txt: '讀緊最新空位…', left: Math.max(0, Math.round((t.etaAt - Date.now()) / MIN)) });
+    if (t.kind === 'meter' && !meters.length && !metersLoading) loadMeters();   // 載完會自動再查
+    wait();
+  })();
+
+  // =====================================================================
+  // C. 乘車：按「實際幾點到」排（實時到站 + 轉車銜接 + 車費）
+  // =====================================================================
+  const FARE_TYPES = [['adult', '成人'], ['student', '學生'], ['elderly', '長者／殘疾']];
+  let fareType = LS3.get('fare', 'adult');
+  if (!FARE_TYPES.some(f => f[0] === fareType)) fareType = 'adult';
+  const fareNote = () => fareType === 'elderly' ? '「兩蚊兩折」：成人車費 $10 或以下收 $2，$10 以上收兩成'
+    : fareType === 'student' ? '學生：港鐵用學生八達通價；巴士、小巴冇學生優惠，照成人價' : '成人八達通價';
+  const fareSeg = () => `<div class="seg ux-seg">${FARE_TYPES.map(([k, t]) => `<button type="button" data-ux3-fare="${k}" class="${fareType === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+
+  const sigOf = (legs) => legs.filter(l => l.type === 'transit').map(l => `${lineName(l.td)}@${l.td.stopDetails?.departureStop?.name || ''}`).join('>') || 'WALK';
+  const walkSecs = o => o.legs.filter(l => l.type === 'walk').reduce((a, l) => a + l.secs, 0);
+  const nTransit = o => o.legs.filter(l => l.type === 'transit').length;
+  const rideMs = l => {
+    const sd = l.td.stopDetails || {};
+    const a = Date.parse(sd.departureTime || ''), b = Date.parse(sd.arrivalTime || '');
+    return b > a ? b - a : l.secs * 1000;
+  };
+
+  // 班距（秒）：資料庫有班次表就用
+  function hwSecs(lv) {
+    const freq = lv && lv.r && lv.r.freq;
+    if (!freq || !tdb) return null;
+    const now = new Date(), hol = now.getDay() === 0 || publicHolidays.has(dayKey(now));
+    const hm = now.getHours() * 100 + now.getMinutes();
+    for (const [svc, slots] of Object.entries(freq)) {
+      const flags = tdb.svc[svc] || [];
+      if (!(hol ? flags[0] === '1' : flags[now.getDay()] === '1')) continue;
+      for (const [start, v] of Object.entries(slots || {})) {
+        if (!v) continue;
+        const [end, hw] = v;
+        if (+start <= hm && (hm < +end || +end === 0)) return +hw;
+      }
+    }
+    return null;
+  }
+
+  // 上車站嘅實時班次（只問上車站，唔使好似追蹤咁問成條線）
+  async function boardTimes(lv) {
+    const i = lv.boardIdx;
+    if (i < 0) return [];
+    if (lv.op === 'mtr') {
+      const sch = await mtrSchedule(lv.line, lv.stops[i].id);
+      return (sch[lv.dir] || []).map(x => ({ t: mtrTime(x), live: true }));
+    }
+    if (lv.op === 'ferry') {
+      await fetchLineEtas(lv);
+      return (lv.boardTimes || []).map(x => ({ t: x.t, live: false }));
+    }
+    if (lv.op === 'gmb') {
+      const st = lv.stops[i];
+      const j = await getJson(`https://data.etagmb.gov.hk/eta/route-stop/${lv.gmb.routeId}/${st.id}`);
+      const rows = (Array.isArray(j.data) ? j.data : [j.data]).filter(Boolean).filter(x => +x.route_seq === lv.gmb.routeSeq);
+      const want = rows.map(x => +x.stop_seq).sort((a, b) => Math.abs(a - (i + 1)) - Math.abs(b - (i + 1)))[0];
+      const out = [];
+      rows.filter(x => +x.stop_seq === want).forEach(x => (x.eta || []).forEach(e =>
+        out.push({ t: Date.parse(e.timestamp), live: !/未開出/.test(e.remarks_tc || '') })));
+      return out.sort((a, b) => a.t - b.t);
+    }
+    const out = [];
+    for (const src of lv.sources || []) {
+      try {
+        if (src.co === 'kmb') {
+          const st = src.serviceType || 1;
+          const j = await once(`ux3kmb:${src.route}:${st}:${Math.floor(Date.now() / 20000)}`,
+            () => getJson(`https://data.etabus.gov.hk/v1/transport/kmb/route-eta/${encodeURIComponent(src.route)}/${st}`));
+          const seq = lv.stops[i].kmbSeq;
+          (j.data || []).forEach(e => { if (e.dir === src.bound && e.eta && +e.seq === seq) out.push({ t: Date.parse(e.eta), live: !/原定/.test(e.rmk_tc || '') }); });
+        } else if (src.co === 'ctb') {
+          const sid = stopIdFor(lv, src, i);
+          if (!sid) continue;
+          const j = await getJson(`https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/${sid}/${encodeURIComponent(src.route)}`);
+          const mine = (j.data || []).filter(e => e.dir === src.bound && e.eta);
+          const want = [...new Set(mine.map(e => +e.seq))].sort((a, b) => Math.abs(a - (i + 1)) - Math.abs(b - (i + 1)))[0];
+          mine.filter(e => +e.seq === want).forEach(e => out.push({ t: Date.parse(e.eta), live: true }));
+        } else if (src.co === 'nlb') {
+          const sid = stopIdFor(lv, src, i);
+          if (!sid) continue;
+          const j = await getJson(`https://rt.data.gov.hk/v2/transport/nlb/stop.php?action=estimatedArrivals&routeId=${src.nlbId}&stopId=${sid}&language=zh`);
+          (j.estimatedArrivals || []).filter(e => e.estimatedArrivalTime).forEach(e =>
+            out.push({ t: Date.parse(e.estimatedArrivalTime.replace(' ', 'T') + '+08:00'), live: e.departed === '1' && e.noGPS !== '1' }));
+        }
+      } catch { /* 一間公司讀唔到，用另一間 */ }
+    }
+    out.sort((a, b) => a.t - b.t);
+    return out.filter((x, k) => !isNaN(x.t) && (k === 0 || x.t - out[k - 1].t > 45000));   // 聯營線兩間公司報同一架車
+  }
+
+  // 一段車程嘅班次（同一次計算入面，同一條線同一個站只問一次）
+  function legDepartures(l, cache) {
+    const kind = liveKind(l.td);
+    const key = `${kind}|${lineName(l.td)}|${l.td.stopDetails?.departureStop?.name || ''}`;
+    if (!cache.has(key)) cache.set(key, (async () => {
+      let lv = l._ux3lv;
+      if (lv === undefined) {
+        try { lv = kind === 'mtr' ? buildMtrLeg(l) : kind === 'ferry' ? await buildFerryLeg(l) : kind === 'road' ? await buildRoadLeg(l) : null; }
+        catch { lv = null; }
+        l._ux3lv = lv;
+      }
+      if (!lv || lv.boardIdx < 0) return { times: [], hw: hwSecs(lv) };
+      let times = [];
+      try { times = await boardTimes(lv); } catch {}
+      return { times: times.filter(x => !isNaN(x.t)), hw: hwSecs(lv) || (lv.op === 'mtr' ? 240 : null) };
+    })());
+    return cache.get(key);
+  }
+
+  // 由而家起計：行去車站 → 搭你趕得切嘅下一班 → 坐車 → 轉車再等下一班 → 行去目的地
+  async function planOption(o, now, cache) {
+    let t = now, first = true;
+    const steps = [];
+    for (const l of o.legs) {
+      if (l.type === 'walk') { t += l.secs * 1000; continue; }
+      const at = t;
+      const info = await legDepartures(l, cache);
+      const sched = Date.parse(l.td.stopDetails?.departureTime || '');
+      let dep, next = null, src;
+      const k = info.times.findIndex(x => x.t >= at - 20000);
+      if (k >= 0) { dep = info.times[k].t; next = info.times[k + 1] ? info.times[k + 1].t : null; src = info.times[k].live ? 'live' : 'timetable'; }
+      else if (info.times.length && info.hw) { dep = at + info.hw * 500; src = 'freq'; }    // 實時只報頭幾班，之後按班距估
+      else if (!isNaN(sched) && sched >= at - 60000) { dep = Math.max(sched, at); src = 'google'; }
+      else if (info.hw) { dep = at + info.hw * 500; src = 'freq'; }
+      else { dep = isNaN(sched) ? at : Math.max(sched, at); src = 'google'; }
+      steps.push({ l, at, dep, next, src, transfer: !first, hw: info.hw });
+      t = dep + rideMs(l);
+      first = false;
+    }
+    o.plan = { arrive: t, steps, at: now, live: steps.some(s => s.src === 'live') };
+  }
+
+  // ---------- 車費 ----------
+  function roadFare(l) {
+    if (!tdb) return null;
+    const td = l.td, sd = td.stopDetails || {};
+    const dep = llOf(sd.departureStop), arr = llOf(sd.arrivalStop);
+    const route = lineName(td).toUpperCase().replace(/\s+/g, '');
+    if (!dep || !route) return null;
+    let cos = [isKmb(td) && 'kmb', isCtb(td) && 'ctb', isNlb(td) && 'nlb', isGmb(td) && 'gmb'].filter(Boolean);
+    if (!cos.length) cos = ['kmb', 'ctb', 'nlb', 'gmb'];
+    const m = matchDbRoute(route, dep, arr, cos);
+    if (!m) return null;
+    const now = new Date(), hol = now.getDay() === 0 || publicHolidays.has(dayKey(now));
+    const fares = (hol && Array.isArray(m.r.faresHoliday) && m.r.faresHoliday.length) ? m.r.faresHoliday : m.r.fares;
+    if (!Array.isArray(fares) || !fares.length) return null;
+    const bi = (m.r.stops[m.co] || []).indexOf(m.boardLL && m.boardLL.id);
+    const v = parseFloat(fares[bi >= 0 ? Math.min(bi, fares.length - 1) : 0]);
+    return isFinite(v) && v > 0 ? v : null;
+  }
+
+  // 港鐵車費（港鐵開放數據：每對車站嘅八達通車費）
+  function loadMtrFares() {
+    return once('ux3-mtrfares', async () => {
+      const res = await fetchWithTimeout('https://opendata.mtr.com.hk/data/mtr_lines_fares.csv', 30000, { cache: 'default' });
+      const rows = parseCsv((await res.text()).replace(/^﻿/, ''));
+      const head = (rows[0] || []).map(h => String(h).trim().toUpperCase());
+      const col = re => head.findIndex(h => re.test(h));
+      const sN = col(/^SRC_STATION_NAME$/), dN = col(/^(DEST|DST)_STATION_NAME$/);
+      const ad = col(/^OCT_ADT_FARE$/), stu = col(/^OCT_(STD|STU)_FARE$/);
+      if (sN < 0 || dN < 0 || ad < 0) throw new Error('港鐵車費檔格式認唔到');
+      const key = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '');
+      const toCode = {};
+      Object.entries(MTR_ST).forEach(([c, v]) => { toCode[key(v[1])] = c; toCode[c] = c; });
+      const map = new Map();
+      rows.slice(1).forEach(r => {
+        const a = toCode[key(r[sN])], b = toCode[key(r[dN])];
+        const f = parseFloat(r[ad]);
+        if (a && b && isFinite(f)) map.set(a + '>' + b, { adult: f, student: stu >= 0 && isFinite(parseFloat(r[stu])) ? parseFloat(r[stu]) : null });
+      });
+      if (!map.size) throw new Error('港鐵車費配對唔到車站');
+      return map;
+    });
+  }
+
+  async function fareOption(o) {
+    if (o.fareLegs) return;
+    const g = o.r.travelAdvisory && o.r.travelAdvisory.transitFare;
+    o.gFare = g && (!g.currencyCode || g.currencyCode === 'HKD') ? (+(g.units || 0) + (g.nanos || 0) / 1e9) : null;
+    try { await loadTransitDb(); } catch {}
+    const tl = o.legs.filter(l => l.type === 'transit'), legs = [];
+    for (let k = 0; k < tl.length; k++) {
+      const l = tl[k], kind = liveKind(l.td);
+      if (kind === 'mtr') {
+        // 連續幾段港鐵（站內轉綫）只收一程：由第一個上車站計到最後落車站
+        const m1 = mtrLegInfo(l);
+        let m2 = m1;
+        while (k + 1 < tl.length && liveKind(tl[k + 1].td) === 'mtr') { k++; m2 = mtrLegInfo(tl[k]); }
+        let f = null;
+        if (m1 && m2) { try { f = (await loadMtrFares()).get(m1.codes[m1.i] + '>' + m2.codes[m2.j]) || null; } catch {} }
+        legs.push({ kind: 'mtr', label: '港鐵', adult: f ? f.adult : null, student: f ? f.student : null });
+      } else if (kind === 'road') {
+        legs.push({ kind: 'road', label: lineName(l.td) || '巴士', adult: roadFare(l) });
+      } else {
+        legs.push({ kind: kind || 'other', label: kind === 'ferry' ? '渡輪' : (lineName(l.td) || '其他'), adult: null });
+      }
+    }
+    o.fareLegs = legs;
+  }
+
+  // 按身份計每段車費
+  function legFare(f) {
+    if (f.adult == null) return null;
+    if (fareType === 'elderly') return f.adult <= 10 ? Math.min(2, f.adult) : round1(f.adult * 0.2);
+    if (fareType === 'student') return f.kind === 'mtr' ? (f.student != null ? f.student : round1(f.adult / 2)) : f.adult;
+    return f.adult;
+  }
+  function fareTotal(o) {
+    if (!o.fareLegs) return null;
+    if (!o.fareLegs.length) return { total: 0, complete: true };
+    let total = 0;
+    const unknown = [];
+    o.fareLegs.forEach(f => { const v = legFare(f); if (v == null) unknown.push(f.label); else total += v; });
+    if (!unknown.length) return { total: round1(total), complete: true };
+    if (fareType === 'adult' && o.gFare != null) return { total: round1(o.gFare), complete: true, google: true };
+    return { total: round1(total), complete: false, unknown };
+  }
+  function fareText(o) {
+    const f = fareTotal(o);
+    if (!f) return '💰 計緊車費…';
+    if (f.complete) return `💰 HK$${f.total.toFixed(1)}${f.google ? '（Google）' : ''}`;
+    if (f.total > 0) return `💰 HK$${f.total.toFixed(1)} ＋ ${f.unknown.join('、')}未計`;
+    return '💰 車費未有資料';
+  }
+
+  // ---------- 畫選擇卡 ----------
+  const minsTo = t => Math.max(0, Math.round((t - Date.now()) / MIN));
+  const arrOf = o => o.plan ? o.plan.arrive : Date.now() + secs(o.r.duration) * 1000;
+  const SRC_TXT = { live: '', timetable: '（時間表）', freq: '（按班次估計）', google: '（未有實時，用 Google 時間表）', none: '' };
+
+  function stepLine(s, firstWalkMin) {
+    const name = esc(lineName(s.l.td)), stop = esc(s.l.td.stopDetails?.departureStop?.name || '');
+    const wait = Math.round((s.dep - s.at) / MIN), margin = (s.dep - s.at) / 1000;
+    let st;
+    if (s.src === 'live' && margin < 60) {
+      st = `<span class="bad">⚠️ 好趕（${margin <= 0 ? '你到嗰陣車啱啱到' : `你到咗站 ${Math.round(margin)} 秒車就到`}）${s.next ? `，錯過要等多 ${Math.max(1, Math.round((s.next - s.dep) / MIN))} 分鐘` : ''}</span>`;
+    } else if (wait <= 5) st = `<span class="ok">✅ ${s.transfer ? '接得到' : '趕得切'}，等 ${wait} 分鐘</span>`;
+    else if (wait <= 12) st = `<span class="warn">🕐 要等 ${wait} 分鐘</span>`;
+    else st = `<span class="bad">⏳ 要等 ${wait} 分鐘</span>`;
+    const when = s.src === 'live' ? `🛰 ${minsTo(s.dep) <= 0 ? '即將到' : minsTo(s.dep) + ' 分鐘後到'}`
+      : s.src === 'freq' ? `🕐 約每 ${Math.round((s.hw || 0) / 60)} 分鐘一班` : `🕐 ${hhmm(s.dep)} 開`;
+    const head = s.transfer ? `🔁 轉 <b>${name}</b>（${stop}）` : `${vEmoji(s.l.td)} <b>${name}</b> 喺「${stop}」：${when}${firstWalkMin ? `（你行到要 ${firstWalkMin} 分鐘）` : ''}`;
+    return `<div><span>${head}${s.transfer ? `：${when}` : ''}．${st}<span class="src">${SRC_TXT[s.src] || ''}</span></span></div>`;
+  }
+
+  function renderOpts() {
+    const el = $('ux3-opts');
+    if (!el || !tOpts.length) return;
+    const arr = tOpts.map(arrOf), walks = tOpts.map(walkSecs), xs = tOpts.map(nTransit);
+    const fares = tOpts.map(fareTotal);
+    const minA = Math.min(...arr), minW = Math.min(...walks), minX = Math.min(...xs);
+    const full = fares.filter(f => f && f.complete);
+    const minF = full.length >= 2 ? Math.min(...full.map(f => f.total)) : null;
+    const many = tOpts.length > 1;
+    // 每個標籤只畀一張卡：最快；最少行路／最少轉車只喺同最快唔同先標；最平要有兩個以上完整車費比較
+    const firstMin = vals => vals.indexOf(Math.min(...vals));
+    const iFast = firstMin(arr);
+    const iWalk = new Set(walks).size > 1 ? firstMin(walks) : -1;
+    const iXfer = new Set(xs).size > 1 && xs[iFast] > minX ? firstMin(xs) : -1;
+    const iCheap = minF != null && new Set(full.map(f => f.total)).size > 1 ? fares.findIndex(f => f && f.complete && f.total === minF) : -1;
+    el.innerHTML = tOpts.map((o, i) => {
+      const legs = o.legs;
+      const walkMins = Math.round(walks[i] / 60);
+      const chips = legs.map(l => l.type === 'walk'
+        ? `<span class="leg">🚶 ${Math.max(1, Math.round(l.secs / 60))}分</span>`
+        : `<span class="leg" style="background:${l.td.transitLine?.color || '#2b3b4c'};color:${l.td.transitLine?.textColor || '#fff'}">${vEmoji(l.td)} ${esc(lineName(l.td))}</span>`)
+        .join('<span class="leg-sep">›</span>');
+      const tags = [];
+      if (many && i === iFast) tags.push('<span class="ux3-tag fast">⚡ 最快</span>');
+      if (many && i === iWalk) tags.push('<span class="ux3-tag">🚶 最少行路</span>');
+      if (many && i === iXfer) tags.push('<span class="ux3-tag">🔁 最少轉車</span>');
+      if (i === iCheap) tags.push('<span class="ux3-tag">💰 最平</span>');
+      const firstWalk = legs[0] && legs[0].type === 'walk' ? Math.max(1, Math.round(legs[0].secs / 60)) : 0;
+      const plan = o.plan
+        ? `<div class="ux3-plan">${o.plan.steps.map((s, k) => stepLine(s, k === 0 ? firstWalk : 0)).join('')}</div>`
+        : (nTransit(o) ? '<div class="ux3-plan"><span class="src">⏳ 計緊實時到站同轉車…</span></div>' : '');
+      return `<div class="opt ux3-opt${o.key === selKey ? ' on' : ''}" data-opt="${i}" data-key="${esc(o.key)}">
+        <div class="top"><span class="mins">${hhmm(arr[i])} 到</span><span class="ux3-dur">共 ${minsTo(arr[i])} 分鐘</span>
+          <span class="ux3-src">${o.plan ? (o.plan.live ? '🛰 按實時計' : '🕐 按時間表估') : ''}</span></div>
+        ${tags.length ? `<div class="ux3-tags">${tags.join('')}</div>` : ''}
+        <div class="legs">${chips}</div>
+        ${plan}
+        <small class="ux3-meta">步行共 ${walkMins} 分鐘．約 ${walkKcal(walkMins)} kcal．${fareText(o)}</small>
+      </div>`;
+    }).join('');
+    el.querySelectorAll('.opt').forEach(c => c.onclick = () => {
+      userPicked = true;
+      selKey = c.dataset.key;
+      selectTransit(+c.dataset.opt);
+      markSelected();
+    });
+    const head = $('ux3-thead');
+    if (head) head.innerHTML = `${tOpts.length} 個選擇．按實際幾點到排<small style="color:var(--muted);font-weight:normal">（${hhmm(Date.now())} 更新，每 45 秒再計）</small>`;
+    const note = $('ux3-fnote');
+    if (note) note.textContent = `${fareNote()}．未計轉乘優惠`;
+  }
+  function markSelected() {
+    document.querySelectorAll('#ux3-opts .opt').forEach(el => el.classList.toggle('on', el.dataset.key === selKey));
+  }
+
+  async function refreshPlans(my, first) {
+    const now = Date.now(), cache = new Map();
+    const cap = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+    await Promise.all(tOpts.map(o => cap(planOption(o, now, cache).catch(e => console.warn('乘車實時', e)), 12000)));
+    if (my !== tSearch) return;
+    if (first) await Promise.all(tOpts.map(o => cap(fareOption(o).catch(e => console.warn('車費', e)), 15000)));
+    if (my !== tSearch) return;
+    tOpts.sort((a, b) => arrOf(a) - arrOf(b) || nTransit(a) - nTransit(b) || walkSecs(a) - walkSecs(b));
+    transitRoutes = tOpts.map(o => o.r);
+    if (first && !userPicked && tOpts[0].key !== selKey) {
+      selKey = tOpts[0].key;
+      renderOpts();
+      selectTransit(0);
+    } else renderOpts();
+    markSelected();
+  }
+
+  getTransitRoute = async function () {
+    const box = $('route-result');
+    const my = ++tSearch;
+    clearInterval(tTimer);
+    userPicked = false; selKey = null; tOpts = [];
+    box.innerHTML = '<p>搵緊公共交通選擇…</p><div class="ux-skel lg"></div><div class="ux-skel lg"></div>';
+    const mask = 'routes.duration,routes.distanceMeters,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,' +
+      'routes.legs.steps.distanceMeters,routes.legs.steps.polyline.encodedPolyline,routes.legs.steps.transitDetails,routes.travelAdvisory.transitFare';
+    // 三種問法：Google 預設、少行路、少轉車（多啲選擇先揀得出最快）
+    const asks = [{ computeAlternativeRoutes: true },
+                  { computeAlternativeRoutes: true, transitPreferences: { routingPreference: 'LESS_WALKING' } },
+                  { transitPreferences: { routingPreference: 'FEWER_TRANSFERS' } }];
+    const got = await Promise.allSettled(asks.map(x => computeRoute('TRANSIT', mask, x)));
+    if (my !== tSearch) return;
+    const ok = got.filter(x => x.status === 'fulfilled').flatMap(x => x.value);
+    if (!ok.length) {
+      const err = (got.find(x => x.status === 'rejected') || {}).reason;
+      box.innerHTML = '<p>搵唔到公共交通路線：' + esc(err ? err.message : '') + '</p>';
+      return;
+    }
+    const seen = new Set();
+    tOpts = [];
+    ok.forEach(r => {
+      const legs = groupLegs(r), key = sigOf(legs);
+      if (seen.has(key) || tOpts.length >= 6) return;
+      seen.add(key);
+      tOpts.push({ r, legs, key, plan: null, fareLegs: null });
+    });
+    transitRoutes = tOpts.map(o => o.r);
+    clearTrip();
+    loadTransitDb().catch(() => {});
+    box.innerHTML = `<h3 id="ux3-thead">${tOpts.length} 個選擇</h3>
+      <div class="ux3-fare">車費：${fareSeg()}<small id="ux3-fnote" style="color:var(--muted)"></small></div>
+      <div id="ux3-opts"></div><div id="transit-detail"></div>`;
+    selKey = tOpts[0].key;
+    renderOpts();
+    selectTransit(0);
+    await refreshPlans(my, true);
+    if (my !== tSearch) return;
+    tTimer = setInterval(() => {
+      if (my !== tSearch || !$('ux3-opts')) { clearInterval(tTimer); return; }
+      refreshPlans(my, false);
+    }, 45000);
+  };
+
+  // 車費身份：路線結果上面同設定入面都可以轉（記喺呢部機）
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-ux3-fare]');
+    if (!b) return;
+    fareType = b.dataset.ux3Fare;
+    LS3.set('fare', fareType);
+    document.querySelectorAll('[data-ux3-fare]').forEach(x => x.classList.toggle('on', x.dataset.ux3Fare === fareType));
+    renderOpts();
+    markSelected();
+  });
+  const setBox = $('ux-settings');
+  if (setBox) new MutationObserver(() => {
+    if (!setBox.classList.contains('open') || setBox.querySelector('.ux3-set-fare')) return;
+    const row = document.createElement('div');
+    row.className = 'ux-set-row ux3-set-fare';
+    row.innerHTML = `<span>乘車車費</span>${fareSeg()}`;
+    setBox.appendChild(row);
+  }).observe(setBox, { attributes: true, childList: true });
+
+  // 如果一開頁已經有終點（例如由連結開），即刻用新排法
+  if (endPlace) computeDestSuggestions();
+})();
+</script>
+<!-- ==================== UX v3 結束 ==================== -->
 </html>
