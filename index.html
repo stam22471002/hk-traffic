@@ -7884,4 +7884,974 @@
   psInit();
 </script>
 </body>
+  <!-- ==================== UX v2 升級補丁（指令 1 + 2 + 3）開始 ==================== -->
+<style id="ux-v2-style">
+  /* ===== 日間淺色模式變數 ===== */
+  body.ui-light {
+    --bg: #f3f6fa; --panel: #ffffff; --panel2: #eef2f7; --line: #d4dce6;
+    --text: #1a2330; --muted: #5a6a7d; --accent: #1a73e8;
+    --green: #188038; --amber: #d97706; --red: #d93025; --grey: #6b7c8c;
+  }
+  body.ui-light #layers-btn,
+  body.ui-light #chips,
+  body.ui-light #legend,
+  body.ui-light #zoom-hint,
+  body.ui-light #toast {
+    background: rgba(255,255,255,0.96); color: var(--text); box-shadow: 0 4px 16px rgba(0,0,0,0.14);
+  }
+  body.ui-light .chip { background: var(--panel2); color: var(--text); }
+  body.ui-light .seg button { background: var(--panel2); color: var(--muted); }
+  body.ui-light .seg button.on { background: var(--accent); color: #fff; }
+  body.ui-light .ps-card { background: linear-gradient(135deg, #fffdf5, #eef5ff); border-color: #c5d8f0; }
+  body.ui-light .warnbox { background: #fff4e0; border-color: #f3c26b; color: #7a4b00; }
+  body.ui-light .eta, body.ui-light .fr-eta b, body.ui-light .tc-line .big { color: #137333; }
+
+  /* ===== 5 大主分頁 + 子分頁列 ===== */
+  #tabs { display: flex !important; overflow: visible !important; }
+  #tabs button[data-group] {
+    flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; min-height: 48px; padding: 6px 4px; background: none; border: none;
+    color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; font-family: inherit;
+  }
+  #tabs button[data-group].on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  #tabs button[data-group] .tab-i { display: block !important; font-size: 17px; line-height: 1.1; }
+  #tabs button[data-group] .tab-l { display: block; font-size: 12px; }
+  #tab-more, #more-menu { display: none !important; }
+
+  #ux-subtabs {
+    display: none; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line);
+    background: var(--panel); flex-shrink: 0;
+  }
+  #ux-subtabs.show { display: flex; }
+  #ux-subtabs button {
+    flex: 1; min-height: 36px; border: 1px solid var(--line); background: var(--panel2);
+    color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 13px; font-family: inherit;
+  }
+  #ux-subtabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  /* ===== 總覽資訊分層（摺疊靜態統計） ===== */
+  #ux-stats-box { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
+  #ux-stats-box summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 4px 0; }
+  #ux-stats-box .tiles { margin-top: 8px; }
+  .ux-ov-sec { margin-bottom: 12px; }
+  .ux-ov-sec h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--text); }
+
+  /* ===== 地圖圖層摺疊卡片 + 駕駛／搭車一鍵預設（電腦及手機共用） ===== */
+  #layers-btn {
+    display: inline-flex !important; align-items: center; gap: 6px;
+    position: absolute; top: 10px; left: 10px; z-index: 12;
+    min-height: 44px; padding: 0 14px; border-radius: 22px;
+    background: rgba(15,23,32,0.92); color: var(--text); border: 1px solid var(--line);
+    font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+  }
+  body.chips-open #layers-btn { border-color: var(--accent); }
+  #chips {
+    display: none !important; position: absolute !important; top: 62px !important; left: 10px !important;
+    right: auto !important; width: min(360px, calc(100% - 20px)); max-height: calc(100% - 110px);
+    overflow-y: auto; flex-wrap: wrap !important; gap: 6px; padding: 10px; z-index: 12;
+    background: rgba(15,23,32,0.96); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.45); pointer-events: auto !important;
+  }
+  body.chips-open #chips { display: flex !important; }
+  #ux-presets {
+    width: 100%; display: flex; gap: 6px; align-items: center;
+    padding-bottom: 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line);
+  }
+  #ux-presets button {
+    flex: 1; min-height: 38px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); font-size: 13px; font-weight: 600;
+    cursor: pointer; font-family: inherit;
+  }
+  #ux-presets button:hover, #ux-presets button.on { border-color: var(--accent); background: rgba(77,163,255,0.18); }
+  #ux-presets .ux-close-layers { flex: 0 0 38px; color: var(--muted); }
+  .chip { min-height: 36px; }
+
+  /* ===== 手機版三段式可拖拉 Bottom Sheet + 觸控範圍 >= 44px ===== */
+  #sheet-handle { display: none; }
+  @media (max-width: 800px) {
+    #side { transition: height 0.22s ease; }
+    #mapwrap { transition: height 0.22s ease; }
+    body.sheet-dragging #side, body.sheet-dragging #mapwrap { transition: none !important; }
+
+    body[data-sheet="min"] #side { height: 116px !important; }
+    body[data-sheet="min"] #mapwrap { height: calc(100% - 116px) !important; }
+    body[data-sheet="mid"] #side { height: 48% !important; }
+    body[data-sheet="mid"] #mapwrap { height: 52% !important; }
+    body[data-sheet="max"] #side { height: 88% !important; }
+    body[data-sheet="max"] #mapwrap { height: 12% !important; }
+    body.side-off #side { height: 0 !important; display: none !important; }
+    body.side-off #mapwrap { height: 100% !important; }
+
+    body[data-sheet="min"] #search-row,
+    body[data-sheet="min"] #ux-subtabs,
+    body[data-sheet="min"] .tab { display: none !important; }
+
+    #sheet-handle {
+      display: flex; justify-content: center; align-items: center;
+      height: 24px; flex-shrink: 0; cursor: grab; touch-action: none;
+    }
+    #sheet-handle .bar { width: 42px; height: 4px; border-radius: 4px; background: var(--line); }
+
+    #tabs {
+      order: 99; border-bottom: none; border-top: 1px solid var(--line);
+      padding-bottom: env(safe-area-inset-bottom); background: var(--panel);
+    }
+    #tabs button[data-group] {
+      border-bottom: none; border-top: 2px solid transparent; min-height: 52px;
+    }
+    #tabs button[data-group].on { border-top-color: var(--accent); }
+    .head-btn, #refresh-btn, .mini-btn, .ux-pill, #ux-subtabs button, .ux-nav-btn { min-height: 40px; }
+    .head-btn, #refresh-btn { min-width: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  }
+
+  /* ===== 指令 2：泊車、咪錶、路線快揀 ===== */
+  .ux-pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; align-items: center; }
+  .ux-pill {
+    padding: 5px 11px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel2);
+    color: var(--text); font-size: 12px; cursor: pointer; font-family: inherit;
+  }
+  .ux-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .ux-cta-btn {
+    width: 100%; margin: 8px 0; padding: 11px 12px; border: none; border-radius: 10px;
+    background: var(--accent); color: #fff; font-size: 14px; font-weight: 600;
+    cursor: pointer; font-family: inherit;
+  }
+  .ux-pk-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .ux-nav-btn {
+    display: inline-flex; align-items: center; justify-content: center; margin-top: 6px;
+    padding: 4px 10px; border-radius: 8px; background: #188038; color: #fff !important;
+    text-decoration: none; font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .ux-ps-badge {
+    display: inline-block; background: #ffd54f; color: #222; font-size: 11px; font-weight: 700;
+    padding: 1px 6px; border-radius: 6px; margin-left: 5px; vertical-align: 1px;
+  }
+  .ux-recent-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; align-items: center; }
+  .ux-recent-row small { color: var(--muted); font-size: 11px; }
+
+  /* ===== 指令 3：隧道費時間預覽、油卡個人化、Skeleton 與重試 ===== */
+  .ux-toll-ctrl {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px; margin-bottom: 10px;
+  }
+  .ux-toll-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 6px; }
+  .ux-toll-slider { width: 100%; accent-color: var(--accent); margin: 4px 0 2px; cursor: pointer; }
+  .ux-diff { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 6px; margin-left: 6px; }
+  .ux-diff.cheaper { background: rgba(52,199,89,0.18); color: var(--green); }
+  .ux-diff.pricier { background: rgba(255,90,95,0.18); color: var(--red); }
+  .ux-diff.same { background: rgba(143,163,181,0.18); color: var(--muted); }
+
+  .ux-fuel-box {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 10px; margin: 8px 0 10px;
+  }
+  .item.ux-my-card { border-color: var(--accent) !important; box-shadow: 0 0 0 1px var(--accent); }
+  .ux-card-tag {
+    display: inline-block; font-size: 11px; background: var(--accent); color: #fff;
+    padding: 1px 6px; border-radius: 6px; margin-right: 5px; font-weight: 600;
+  }
+
+  /* Skeleton 骨架屏動畫 */
+  @keyframes uxShimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  .ux-skel {
+    height: 16px; border-radius: 6px; margin: 6px 0;
+    background: linear-gradient(90deg, var(--panel2) 25%, var(--line) 50%, var(--panel2) 75%);
+    background-size: 200% 100%; animation: uxShimmer 1.4s infinite linear;
+  }
+  .ux-skel.lg { height: 52px; border-radius: 10px; }
+  .ux-retry-btn {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 6px;
+    padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent);
+    background: transparent; color: var(--accent); font-size: 12px; font-weight: 600;
+    cursor: pointer; font-family: inherit;
+  }
+  .ux-retry-btn:hover { background: rgba(77,163,255,0.12); }
+</style>
+
+<script id="ux-v2-script">
+(() => {
+  'use strict';
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem('ux2-' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('ux2-' + k, JSON.stringify(v)); } catch {} }
+  };
+
+  // =====================================================================
+  // 指令 1A：日／夜深色介面一鍵切換
+  // =====================================================================
+  function initThemeToggle() {
+    const head = $('side-head');
+    if (!head || $('ux-theme-btn')) return;
+    const apply = mode => {
+      document.body.classList.toggle('ui-light', mode === 'light');
+      const btn = $('ux-theme-btn');
+      if (btn) {
+        btn.textContent = mode === 'light' ? '🌙' : '☀️';
+        btn.title = mode === 'light' ? '切換深色模式' : '切換淺色模式';
+      }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = mode === 'light' ? '#ffffff' : '#0f1720';
+    };
+    const btn = document.createElement('button');
+    btn.id = 'ux-theme-btn';
+    btn.className = 'head-btn';
+    btn.onclick = () => {
+      const next = document.body.classList.contains('ui-light') ? 'dark' : 'light';
+      LS.set('ui-theme', next);
+      apply(next);
+    };
+    head.insertBefore(btn, $('ux-gear') || $('refresh-btn'));
+    apply(LS.get('ui-theme', 'dark'));
+  }
+
+  // =====================================================================
+  // 指令 1B：5 大主分頁整合 + 子分頁列 + 總覽層級重整
+  // =====================================================================
+  const GROUPS = [
+    { id: 'overview', icon: '🚦', label: '路況', subs: [['overview', '實時總覽'], ['incidents', '事故／工程']] },
+    { id: 'route',    icon: '🧭', label: '出行', subs: [['route', '規劃路線'], ['transit', '乘車追蹤']] },
+    { id: 'parking',  icon: '🅿️', label: '泊車', subs: [] },
+    { id: 'tools',    icon: '⛽', label: '車主', subs: [['tolls', '隧道費'], ['fuel', '油價']] },
+    { id: 'friends',  icon: '👥', label: '朋友', subs: [] }
+  ];
+  const TAB_TO_GROUP = {
+    overview: 'overview', incidents: 'overview',
+    route: 'route', transit: 'route',
+    parking: 'parking',
+    tolls: 'tools', fuel: 'tools',
+    friends: 'friends'
+  };
+  const lastSub = { overview: 'overview', route: 'route', parking: 'parking', tools: 'tolls', friends: 'friends' };
+  let activeTabName = 'overview';
+
+  function init5Tabs() {
+    const tabsEl = $('tabs');
+    if (!tabsEl) return;
+
+    // 重建 5 個主分頁掣（保留原本 .tab section ID 唔變）
+    tabsEl.innerHTML = GROUPS.map(g =>
+      `<button data-group="${g.id}"><span class="tab-i">${g.icon}</span><span class="tab-l">${g.label}</span></button>`
+    ).join('');
+
+    let subBar = $('ux-subtabs');
+    if (!subBar) {
+      subBar = document.createElement('div');
+      subBar.id = 'ux-subtabs';
+      const firstSec = document.querySelector('#side > section.tab');
+      if (firstSec) firstSec.before(subBar);
+    }
+
+    const origGoTab = goTab;
+    goTab = function (name) {
+      if (!$(`tab-${name}`)) name = lastSub[name] || 'overview';
+      activeTabName = name;
+      const gId = TAB_TO_GROUP[name] || 'overview';
+      lastSub[gId] = name;
+
+      // 執行原本邏輯（切換 section、更新總覽／停車場等）
+      origGoTab(name);
+
+      // 更新主分頁高亮
+      tabsEl.querySelectorAll('button[data-group]').forEach(b =>
+        b.classList.toggle('on', b.dataset.group === gId)
+      );
+
+      // 更新子分頁列
+      const g = GROUPS.find(x => x.id === gId);
+      if (g && g.subs.length) {
+        subBar.classList.add('show');
+        subBar.innerHTML = g.subs.map(([id, lbl]) =>
+          `<button data-sub="${id}" class="${id === name ? 'on' : ''}">${lbl}</button>`
+        ).join('');
+        subBar.querySelectorAll('button').forEach(b => b.onclick = () => goTab(b.dataset.sub));
+      } else {
+        subBar.classList.remove('show');
+        subBar.innerHTML = '';
+      }
+
+      if (window.matchMedia('(max-width: 800px)').matches && document.body.dataset.sheet === 'min') {
+        setSheet('mid');
+      }
+      if (name === 'tolls') renderTollsV2();
+      if (name === 'fuel') enhanceFuelUI();
+    };
+
+    tabsEl.querySelectorAll('button[data-group]').forEach(b => {
+      b.onclick = () => goTab(lastSub[b.dataset.group] || b.dataset.group);
+    });
+
+    // 保留目前開啟緊嘅分頁（例如 ?trip= 會自動去 friends）
+    const curSec = document.querySelector('#side > section.tab.on');
+    goTab(curSec ? curSec.id.replace('tab-', '') : 'overview');
+  }
+
+  function reorganizeOverview() {
+    const ov = $('tab-overview');
+    if (!ov || $('ux-stats-box')) return;
+    const tiles = ov.querySelector('.tiles');
+    const news = $('overview-news');
+    const newsH3 = news?.previousElementSibling;
+    const sourcesBox = $('sources-box');
+    if (!tiles || !news) return;
+
+    // 1. 將最新特別交通消息搬到最優先位置（提醒卡之後）
+    const newsWrap = document.createElement('div');
+    newsWrap.className = 'ux-ov-sec';
+    if (newsH3 && newsH3.tagName === 'H3') {
+      newsH3.textContent = '🚨 最新突發／特別交通消息';
+      newsWrap.appendChild(newsH3);
+    }
+    newsWrap.appendChild(news);
+    const anchor = $('reminder-list');
+    if (anchor) anchor.after(newsWrap); else ov.prepend(newsWrap);
+
+    // 2. 將 6 個靜態數量統計摺疊收起放到底部
+    const statIds = ['t-incidents', 't-works', 't-cams', 't-speed', 't-rlc', 't-parks'];
+    const statTiles = statIds.map(id => $(id)?.closest('.tile')).filter(Boolean);
+    if (statTiles.length) {
+      const det = document.createElement('details');
+      det.id = 'ux-stats-box';
+      det.innerHTML = '<summary>📊 全港交通設施統計（相機／停車場／工程）</summary><div class="tiles"></div>';
+      const inner = det.querySelector('.tiles');
+      statTiles.forEach(t => inner.appendChild(t));
+      if (sourcesBox) sourcesBox.before(det); else ov.appendChild(det);
+    }
+  }
+
+  // =====================================================================
+  // 指令 1C：地圖圖層收納卡片 + 駕駛模式／搭車模式 一鍵預設
+  // =====================================================================
+  function applyLayerPreset(mode) {
+    const driveSet = new Set(['traffic', 'incidents', 'works', 'cams', 'speed', 'rlc', 'parks', 'tunnels']);
+    const transitSet = new Set(['busstops', 'minibus', 'mtr', 'ferry', 'incidents']);
+    const target = mode === 'drive' ? driveSet : transitSet;
+
+    Object.keys(layers).forEach(k => {
+      layers[k] = target.has(k);
+      const chip = document.querySelector(`.chip[data-layer="${k}"]`);
+      if (chip) chip.classList.toggle('off', !layers[k]);
+    });
+
+    if (typeof map !== 'undefined' && map) {
+      if (typeof trafficLayer !== 'undefined' && trafficLayer) trafficLayer.setMap(layers.traffic ? map : null);
+      renderCameras();
+      renderEnforcement('speed');
+      renderEnforcement('rlc');
+      renderTransitStops();
+      if (typeof live !== 'undefined') live.forEach(applyLiveVisibility);
+      renderParks();
+      renderMeters();
+      ['incidents', 'works', 'tunnels'].forEach(showLayer);
+    }
+    document.querySelectorAll('#ux-presets button[data-preset]').forEach(b =>
+      b.classList.toggle('on', b.dataset.preset === mode)
+    );
+    toast(mode === 'drive' ? '🚗 已切換至駕駛模式圖層' : '🚌 已切換至搭車模式圖層', 2500);
+  }
+
+  function initLayerPopover() {
+    const chips = $('chips');
+    if (!chips) return;
+    let lb = $('layers-btn');
+    if (!lb) {
+      lb = document.createElement('button');
+      lb.id = 'layers-btn';
+      lb.innerHTML = '🗂️ 圖層';
+      lb.onclick = () => document.body.classList.toggle('chips-open');
+      $('mapwrap')?.appendChild(lb);
+    }
+    if (!$('ux-presets')) {
+      const bar = document.createElement('div');
+      bar.id = 'ux-presets';
+      bar.innerHTML = `
+        <button data-preset="drive">🚗 駕駛模式</button>
+        <button data-preset="transit">🚌 搭車模式</button>
+        <button class="ux-close-layers" title="關閉">✕</button>`;
+      chips.prepend(bar);
+      bar.querySelector('[data-preset="drive"]').onclick = () => applyLayerPreset('drive');
+      bar.querySelector('[data-preset="transit"]').onclick = () => applyLayerPreset('transit');
+      bar.querySelector('.ux-close-layers').onclick = () => document.body.classList.remove('chips-open');
+    }
+    document.addEventListener('click', e => {
+      if (document.body.classList.contains('chips-open') && !e.target.closest('#chips, #layers-btn')) {
+        document.body.classList.remove('chips-open');
+      }
+    });
+  }
+
+  // =====================================================================
+  // 指令 1D：手機三段式可拖拉 Bottom Sheet（收起／半屏／全屏）
+  // =====================================================================
+  function setSheet(stage) {
+    document.body.dataset.sheet = stage;
+    document.body.classList.remove('side-big');
+    LS.set('sheet', stage);
+  }
+
+  function initBottomSheet() {
+    const side = $('side');
+    if (!side || $('sheet-handle')) return;
+    const handle = document.createElement('div');
+    handle.id = 'sheet-handle';
+    handle.title = '拖拉或點擊切換高度';
+    handle.innerHTML = '<span class="bar"></span>';
+    side.prepend(handle);
+
+    setSheet(LS.get('sheet', 'mid'));
+    const cycle = () => {
+      const cur = document.body.dataset.sheet || 'mid';
+      setSheet(cur === 'mid' ? 'max' : cur === 'max' ? 'min' : 'mid');
+    };
+    handle.onclick = cycle;
+    const grow = $('ux-grow');
+    if (grow) grow.onclick = cycle;
+
+    let startY = 0, startH = 0, dragged = false;
+    const mapWrap = $('mapwrap');
+    const onStart = e => {
+      if (!window.matchMedia('(max-width: 800px)').matches) return;
+      startY = e.touches[0].clientY;
+      startH = side.getBoundingClientRect().height;
+      dragged = false;
+      document.body.classList.add('sheet-dragging');
+    };
+    const onMove = e => {
+      if (!document.body.classList.contains('sheet-dragging')) return;
+      const dy = startY - e.touches[0].clientY;
+      if (Math.abs(dy) > 6) dragged = true;
+      if (!dragged) return;
+      e.preventDefault();
+      const vh = window.innerHeight;
+      const h = Math.max(100, Math.min(vh * 0.92, startH + dy));
+      side.style.height = h + 'px';
+      if (mapWrap) mapWrap.style.height = (vh - h) + 'px';
+    };
+    const onEnd = () => {
+      if (!document.body.classList.contains('sheet-dragging')) return;
+      document.body.classList.remove('sheet-dragging');
+      if (dragged) {
+        const ratio = side.getBoundingClientRect().height / window.innerHeight;
+        side.style.height = '';
+        if (mapWrap) mapWrap.style.height = '';
+        setSheet(ratio < 0.28 ? 'min' : ratio < 0.68 ? 'mid' : 'max');
+      }
+    };
+    [handle, $('side-head')].forEach(el => {
+      if (!el) return;
+      el.addEventListener('touchstart', onStart, { passive: true });
+      el.addEventListener('touchmove', onMove, { passive: false });
+      el.addEventListener('touchend', onEnd);
+    });
+  }
+
+  // =====================================================================
+  // 指令 2A：泊車（高度快捷掣、價錢排序、支援預約篩選、一鍵導航）+ 咪錶放大引導
+  // =====================================================================
+  let parkSort = LS.get('park-sort', 'dist');
+
+  function isParkSmartLot(p) {
+    if (!p) return false;
+    if (p.el && p.el.classList.contains('ps-on')) return true;
+    if (p.psLot || p.parksmart) return true;
+    // 兼顧 ParkSmart 側欄推薦清單比對
+    const rows = document.querySelectorAll('.ps-lrow');
+    for (const r of rows) {
+      if (r.textContent && p.name && r.textContent.includes(p.name)) return true;
+    }
+    return false;
+  }
+
+  function initParkingUpgrades() {
+    const pkParks = $('pk-parks');
+    if (!pkParks || $('ux-height-pills')) return;
+
+    // 1. 支援預約篩選開關
+    const filters = pkParks.querySelector('.filters');
+    if (filters && !$('f-parksmart')) {
+      const lbl = document.createElement('label');
+      lbl.innerHTML = '<input type="checkbox" id="f-parksmart">✨ 支援預約';
+      filters.prepend(lbl);
+      $('f-parksmart').addEventListener('change', () => { renderParks(); renderParkList(); });
+    }
+
+    // 2. 高度快捷按鈕（連動原有 #f-height）
+    const hInput = $('f-height');
+    const hRow = document.createElement('div');
+    hRow.id = 'ux-height-pills';
+    hRow.className = 'ux-pill-row';
+    hRow.innerHTML = `<small style="color:var(--muted)">車高快揀：</small>` +
+      [['', '不限'], ['1.8', '1.8m+'], ['2.0', '2.0m+'], ['2.2', '2.2m+']]
+        .map(([v, t]) => `<button type="button" class="ux-pill${v === '' ? ' on' : ''}" data-h="${v}">${t}</button>`).join('');
+    filters?.after(hRow);
+    const syncHPills = val => hRow.querySelectorAll('.ux-pill').forEach(b => b.classList.toggle('on', b.dataset.h === String(val || '')));
+    hRow.querySelectorAll('.ux-pill').forEach(b => {
+      b.onclick = () => {
+        if (hInput) hInput.value = b.dataset.h;
+        syncHPills(b.dataset.h);
+        renderParks(); renderParkList();
+      };
+    });
+    hInput?.addEventListener('input', () => syncHPills(hInput.value));
+
+    // 3. 距離／時租價錢排序切換
+    const sortNote = $('pk-sort-note');
+    if (sortNote) {
+      const bar = document.createElement('div');
+      bar.className = 'ux-pk-bar';
+      sortNote.before(bar);
+      bar.appendChild(sortNote);
+      const seg = document.createElement('div');
+      seg.className = 'seg';
+      seg.id = 'ux-pk-sort';
+      seg.innerHTML = `<button data-s="dist" class="${parkSort === 'dist' ? 'on' : ''}">距離最近</button>
+        <button data-s="price" class="${parkSort === 'price' ? 'on' : ''}">時租最平</button>`;
+      bar.appendChild(seg);
+      seg.querySelectorAll('button').forEach(b => {
+        b.onclick = () => {
+          parkSort = b.dataset.s;
+          LS.set('park-sort', parkSort);
+          seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+          renderParkList();
+        };
+      });
+    }
+
+    // 4. 包裝 passParkFilters 支援 ParkSmart 篩選
+    const origPass = passParkFilters;
+    passParkFilters = function (p) {
+      if (!origPass(p)) return false;
+      if ($('f-parksmart')?.checked && !isParkSmartLot(p)) return false;
+      return true;
+    };
+
+    // 5. 升級 renderParkList：加入價錢排序、預約徽章、一鍵 Google Maps 導航掣
+    renderParkList = function () {
+      if (!$('tab-parking').classList.contains('on') || !parks.length) return;
+      const ref = endPlace || myLoc || (typeof map !== 'undefined' && map ? { lat: map.getCenter().lat(), lng: map.getCenter().lng() } : null);
+      if (!ref) return;
+      $('pk-sort-note').textContent = parkSort === 'price'
+        ? '按最低時租價錢排序（冇標價排最後）'
+        : endPlace ? `按離終點「${endPlace.name}」距離排序`
+        : myLoc ? '按離你現在位置距離排序' : '按地圖中心距離排序';
+
+      const list = parks.filter(passParkFilters).map(p => {
+        const prices = (p.car.hourlyCharges || []).map(h => parseFloat(h.price)).filter(x => x > 0);
+        return { p, d: distM(ref.lat, ref.lng, p.lat, p.lng), minPrice: prices.length ? Math.min(...prices) : Infinity };
+      }).sort((a, b) => parkSort === 'price' ? (a.minPrice - b.minPrice || a.d - b.d) : (a.d - b.d)).slice(0, 30);
+
+      $('park-list').innerHTML = list.length ? list.map(({ p, d }, i) => {
+        const hourly = (p.car.hourlyCharges || [])[0];
+        const mh = minHeight(p);
+        const ps = isParkSmartLot(p);
+        const nav = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving`;
+        const tags = [
+          hasEV(p) ? '⚡ 充電' : '',
+          (p.car.dayNightParks || []).length ? '日泊／夜泊' : '',
+          mh ? `高 ${mh} 米` : '',
+          hourly ? `$${hourly.price}/小時起` : ''
+        ].filter(Boolean).map(t => `<span>${t}</span>`).join('');
+        return `
+          <div class="item park-item" data-i="${i}">
+            ${p.thumb ? `<img src="${esc(p.thumb)}" loading="lazy" alt="">` : ''}
+            <div style="flex:1;min-width:0">
+              <b>${esc(p.name)}${ps ? '<span class="ux-ps-badge">✨ 可預約</span>' : ''}</b>
+              <small>${esc(p.district || '')}．${d < 1000 ? Math.round(d) + ' 米' : (d / 1000).toFixed(1) + ' 公里'}</small>
+              <div class="tags">${tags}</div>
+              <a class="ux-nav-btn" href="${nav}" target="_blank" rel="noopener">🧭 導航</a>
+            </div>
+            <div style="text-align:right">
+              <div class="vac" style="color:${vacColor(p)}">${vacLabel(p)}</div>
+              <small>${vacState(p) === 'avail' && p.vacType === 'A' ? '空位' : ''}</small>
+            </div>
+          </div>`;
+      }).join('') : '<div class="empty">冇符合條件嘅停車場</div>';
+
+      document.querySelectorAll('#park-list .ux-nav-btn').forEach(a => a.onclick = e => e.stopPropagation());
+      document.querySelectorAll('#park-list .item').forEach(el => {
+        el.onclick = () => {
+          const p = list[el.dataset.i].p;
+          map.setCenter({ lat: p.lat, lng: p.lng });
+          map.setZoom(17);
+          setTimeout(() => { renderParks(); if (p.marker) openPark(p); }, 400);
+        };
+      });
+    };
+
+    // 6. 咪錶一鍵放大掣
+    const meterStatus = $('meter-status');
+    if (meterStatus && !$('ux-zoom-meters')) {
+      const btn = document.createElement('button');
+      btn.id = 'ux-zoom-meters';
+      btn.className = 'ux-cta-btn';
+      btn.textContent = '📍 放大到附近睇咪錶';
+      btn.onclick = async () => {
+        if (!layers.meters) {
+          layers.meters = true;
+          document.querySelector('.chip[data-layer="meters"]')?.classList.remove('off');
+        }
+        if (!meters.length) loadMeters();
+        let ref = endPlace || myLoc;
+        if (!ref) { try { ref = await locateMe(); } catch {} }
+        if (typeof map !== 'undefined' && map) {
+          if (ref) map.setCenter({ lat: ref.lat, lng: ref.lng });
+          if (map.getZoom() < 17) map.setZoom(17);
+        }
+        if (window.matchMedia('(max-width: 800px)').matches) setSheet('mid');
+        renderMeters();
+      };
+      meterStatus.after(btn);
+
+      const origRenderMeters = renderMeters;
+      renderMeters = function () {
+        origRenderMeters();
+        const zoomedIn = typeof map !== 'undefined' && map && map.getZoom() >= 15;
+        btn.style.display = (!meters.length || !zoomedIn) ? 'block' : 'none';
+      };
+    }
+  }
+
+  // =====================================================================
+  // 指令 2B：路線（體重只限步行顯示 + 常用地點／最近搜尋快揀）
+  // =====================================================================
+  function initRouteUpgrades() {
+    // 1. 體重欄位只於「步行」模式顯示
+    const origSetMode = setMode;
+    setMode = function (mode) {
+      origSetMode(mode);
+      const wr = $('weight-row');
+      if (wr) wr.style.display = mode === 'walk' ? 'block' : 'none';
+    };
+    setMode(travelMode);
+
+    // 2. 記住最近搜尋地點（最多 5 個）
+    let recents = LS.get('recent-places', []);
+    const recordPlace = p => {
+      if (!p || !p.name || p.isMyLoc || !isFinite(p.lat) || !isFinite(p.lng)) return;
+      recents = [{ name: p.name, address: p.address || '', lat: p.lat, lng: p.lng },
+        ...recents.filter(x => x.name !== p.name)].slice(0, 5);
+      LS.set('recent-places', recents);
+      renderRouteShortcuts();
+    };
+    const origSetStart = setStart, origSetEnd = setEnd;
+    setStart = function (p, opt) { recordPlace(p); return origSetStart(p, opt); };
+    setEnd = function (p, opt) { recordPlace(p); return origSetEnd(p, opt); };
+
+    // 3. 喺起點／終點加入屋企、公司同最近搜尋快揀掣
+    const renderRouteShortcuts = () => {
+      const f = typeof fav !== 'undefined' ? fav : { home: null, work: null };
+      [['start', setStart], ['end', setEnd]].forEach(([which, fn]) => {
+        const locBtn = document.querySelector(`#tab-route [data-use-loc="${which}"]`);
+        if (!locBtn) return;
+        const lbl = locBtn.parentElement;
+        lbl.querySelectorAll('.ux-fav-fill').forEach(n => n.remove());
+        [['home', '🏠 屋企'], ['work', '🏢 公司']].forEach(([k, txt]) => {
+          if (!f[k]) return;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mini-btn ux-fav-fill';
+          b.textContent = txt;
+          b.onclick = () => { fn({ ...f[k] }); if (startPlace && endPlace) getRoute(); };
+          lbl.appendChild(b);
+        });
+      });
+
+      let recRow = $('ux-route-recents');
+      if (!recRow) {
+        recRow = document.createElement('div');
+        recRow.id = 'ux-route-recents';
+        recRow.className = 'ux-recent-row';
+        $('end-note')?.after(recRow);
+      }
+      if (!recents.length) { recRow.innerHTML = ''; return; }
+      recRow.innerHTML = '<small>🕒 最近去過：</small>' + recents.map((p, i) =>
+        `<button type="button" class="qchip" data-rec="${i}">${esc(p.name.slice(0, 10))}</button>`
+      ).join('');
+      recRow.querySelectorAll('[data-rec]').forEach(b => {
+        b.onclick = () => {
+          const p = recents[+b.dataset.rec];
+          if (!endPlace) setEnd(p);
+          else if (!startPlace) setStart(p);
+          else setEnd(p);
+          if (startPlace && endPlace) getRoute();
+        };
+      });
+    };
+    renderRouteShortcuts();
+    document.addEventListener('click', e => {
+      if (e.target.closest('[data-fav],[data-q-key],[data-q-edit]')) setTimeout(renderRouteShortcuts, 50);
+    });
+  }
+
+  // =====================================================================
+  // 指令 3A：隧道費未來時間預覽 + 車種切換（私家車／電單車／的士／商用車）
+  // =====================================================================
+  let tollOffsetMin = 0;
+  let tollVeh = LS.get('toll-veh', 'car');
+  const fmtDollar = v => Number.isInteger(v) ? '$' + v : '$' + v.toFixed(1).replace(/\.0$/, '');
+
+  function calcVehicleToll(t, date, veh) {
+    const base = tunnelToll(t, date);
+    if (veh === 'car') return base;
+    if (veh === 'moto') {
+      const m4 = v => Math.round(v * 4) / 10; // 運輸署分時段收費：電單車為私家車 40%
+      return {
+        ...base,
+        value: m4(base.value), min: m4(base.min), max: m4(base.max),
+        next: base.next ? { at: base.next.at, value: m4(base.next.value) } : null
+      };
+    }
+    if (veh === 'taxi') {
+      const val = t.id === 'tlt' ? 28 : 25;
+      return { ...base, schedule: [['00:00', '24:00', val]], value: val, min: val, max: val, level: '全日劃一', color: 'var(--green)', next: null };
+    }
+    // 商用車（貨車／巴士等劃一收費）
+    const val = t.id === 'tlt' ? 43 : 50;
+    return { ...base, schedule: [['00:00', '24:00', val]], value: val, min: val, max: val, level: '全日劃一', color: 'var(--amber)', next: null };
+  }
+
+  function renderTollsV2() {
+    const cardsEl = $('toll-cards');
+    if (!cardsEl) return;
+    const now = new Date();
+    const target = new Date(now.getTime() + tollOffsetMin * 60000);
+    const holiday = isHolidaySchedule(target);
+    const wd = ['日', '一', '二', '三', '四', '五', '六'];
+    const vehNames = { car: '私家車', moto: '電單車', taxi: '的士', comm: '商用車' };
+    $('daytype-text').innerHTML = `${tollOffsetMin ? '預覽' : '今日'}星期${wd[target.getDay()]}．<b>${holiday ? '假日收費' : '平日收費'}</b>（${vehNames[tollVeh]}）`;
+
+    const timeLbl = $('ux-toll-time-lbl');
+    if (timeLbl) {
+      const hh = String(target.getHours()).padStart(2, '0'), mm = String(target.getMinutes()).padStart(2, '0');
+      timeLbl.innerHTML = tollOffsetMin === 0
+        ? `🕒 實時收費：<b>而家（${hh}:${mm}）</b>`
+        : `🕒 預覽抵達時間：<b>${hh}:${mm}</b>（+${tollOffsetMin} 分鐘後）`;
+    }
+
+    cardsEl.dataset.uxV2 = '1';
+    cardsEl.innerHTML = TOLL_TUNNELS.map(t => {
+      const info = calcVehicleToll(t, target, tollVeh);
+      const nowInfo = calcVehicleToll(t, now, tollVeh);
+      const diff = Math.round((info.value - nowInfo.value) * 10) / 10;
+      const diffHtml = tollOffsetMin > 0
+        ? (diff < 0 ? `<span class="ux-diff cheaper">比而家平 ${fmtDollar(-diff)}</span>`
+          : diff > 0 ? `<span class="ux-diff pricier">比而家貴 ${fmtDollar(diff)}</span>`
+          : `<span class="ux-diff same">同而家一樣</span>`)
+        : '';
+
+      const cells = [];
+      for (let m = 0; m < 24 * 60; m += 15) {
+        if (info.min === info.max) {
+          cells.push(`<span style="background:${info.color}"></span>`);
+        } else {
+          const rawV = tollAt(info.schedule, m).value;
+          const v = tollVeh === 'moto' ? Math.round(rawV * 4) / 10 : rawV;
+          const r = (v - info.min) / (info.max - info.min);
+          const col = r < 0.34 ? 'var(--green)' : r < 0.67 ? 'var(--amber)' : 'var(--red)';
+          cells.push(`<span style="background:${col}"></span>`);
+        }
+      }
+      const pct = (info.minute / (24 * 60)) * 100;
+      const nextText = info.next
+        ? `${fmtMin(info.next.at)} 起 ${fmtDollar(info.next.value)}${info.next.value > info.value ? '（加價）' : '（減價）'}`
+        : '當日內唔會再變';
+      return `
+        <div class="toll-card">
+          <div class="toll-top">
+            <div><b>${t.name}</b><br><span class="badge" style="background:${info.color}">${info.level}</span>${diffHtml}</div>
+            <div class="price" style="color:${info.color}">${fmtDollar(info.value)}</div>
+          </div>
+          <div class="toll-next">下一次變動：${nextText}</div>
+          <div class="timeline">${cells.join('')}<div class="now" style="left:${pct}%"></div></div>
+          <div class="tl-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+        </div>`;
+    }).join('');
+  }
+
+  function initTollUpgrades() {
+    const tab = $('tab-tolls'), cards = $('toll-cards');
+    if (!tab || !cards || $('ux-toll-ctrl')) return;
+    const ctrl = document.createElement('div');
+    ctrl.id = 'ux-toll-ctrl';
+    ctrl.className = 'ux-toll-ctrl';
+    ctrl.innerHTML = `
+      <div class="ux-pill-row" id="ux-toll-veh" style="margin-top:0">
+        <button class="ux-pill${tollVeh === 'car' ? ' on' : ''}" data-v="car">🚗 私家車</button>
+        <button class="ux-pill${tollVeh === 'moto' ? ' on' : ''}" data-v="moto">🏍️ 電單車</button>
+        <button class="ux-pill${tollVeh === 'taxi' ? ' on' : ''}" data-v="taxi">🚕 的士</button>
+        <button class="ux-pill${tollVeh === 'comm' ? ' on' : ''}" data-v="comm">🚛 商用車</button>
+      </div>
+      <div class="ux-toll-head"><span id="ux-toll-time-lbl"></span></div>
+      <div class="ux-pill-row" id="ux-toll-offsets" style="margin:4px 0">
+        <button class="ux-pill on" data-m="0">而家</button>
+        <button class="ux-pill" data-m="15">+15分</button>
+        <button class="ux-pill" data-m="30">+30分</button>
+        <button class="ux-pill" data-m="60">+1小時</button>
+      </div>
+      <input type="range" id="ux-toll-slider" class="ux-toll-slider" min="0" max="180" step="2" value="0">
+      <div class="tl-axis"><span>而家</span><span>+1小時</span><span>+2小時</span><span>+3小時</span></div>`;
+    cards.before(ctrl);
+
+    const setOffset = m => {
+      tollOffsetMin = +m;
+      $('ux-toll-slider').value = tollOffsetMin;
+      ctrl.querySelectorAll('#ux-toll-offsets .ux-pill').forEach(b => b.classList.toggle('on', +b.dataset.m === tollOffsetMin));
+      renderTollsV2();
+    };
+    ctrl.querySelectorAll('#ux-toll-veh .ux-pill').forEach(b => {
+      b.onclick = () => {
+        tollVeh = b.dataset.v;
+        LS.set('toll-veh', tollVeh);
+        ctrl.querySelectorAll('#ux-toll-veh .ux-pill').forEach(x => x.classList.toggle('on', x === b));
+        renderTollsV2();
+      };
+    });
+    ctrl.querySelectorAll('#ux-toll-offsets .ux-pill').forEach(b => b.onclick = () => setOffset(b.dataset.m));
+    $('ux-toll-slider').addEventListener('input', e => setOffset(e.target.value));
+
+    const origRenderTolls = renderTolls;
+    renderTolls = function () {
+      origRenderTolls();
+      renderTollsV2();
+    };
+    $('holiday-override').onchange = () => renderTolls();
+
+    // 防止原本 setInterval(renderTolls, 30000) 覆蓋預覽畫面
+    new MutationObserver(() => {
+      if (cards.dataset.uxV2 !== '1') renderTollsV2();
+    }).observe(cards, { childList: true });
+    setInterval(renderTollsV2, 30000);
+    renderTollsV2();
+  }
+
+  // =====================================================================
+  // 指令 3B：油價個人化「我嘅油卡」篩選及置頂
+  // =====================================================================
+  const VENDORS = ['中石化', '中國石油', '加德士', '埃索', '蜆殼'];
+  let myFuelCards = new Set(LS.get('my-fuel-cards', []));
+  let onlyMyFuel = LS.get('only-my-fuel', false);
+
+  function enhanceFuelUI() {
+    const listEl = $('fuel-discounts');
+    if (!listEl) return;
+    const items = [...listEl.querySelectorAll('.item')];
+    if (!items.length) return;
+    const mine = [], others = [];
+    items.forEach(el => {
+      const b = el.querySelector('b');
+      const v = VENDORS.find(name => b && b.textContent.includes(name));
+      const isMine = v && myFuelCards.has(v);
+      el.classList.toggle('ux-my-card', !!isMine);
+      el.querySelector('.ux-card-tag')?.remove();
+      if (isMine && b) b.insertAdjacentHTML('afterbegin', '<span class="ux-card-tag">⭐ 我嘅卡</span>');
+      el.style.display = (onlyMyFuel && myFuelCards.size && !isMine) ? 'none' : '';
+      (isMine ? mine : others).push(el);
+    });
+    [...mine, ...others].forEach(el => listEl.appendChild(el));
+  }
+
+  function initFuelUpgrades() {
+    const disc = $('fuel-discounts');
+    if (!disc || $('ux-fuel-box')) return;
+    const box = document.createElement('div');
+    box.id = 'ux-fuel-box';
+    box.className = 'ux-fuel-box';
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)">
+        <span>💳 我嘅油卡（點選自動置頂）</span>
+        <label style="cursor:pointer"><input type="checkbox" id="ux-fuel-only" ${onlyMyFuel ? 'checked' : ''} style="vertical-align:-2px;margin-right:3px">只睇我嘅卡</label>
+      </div>
+      <div class="ux-pill-row" style="margin:6px 0 0">
+        ${VENDORS.map(v => `<button type="button" class="ux-pill${myFuelCards.has(v) ? ' on' : ''}" data-fv="${v}">${v}</button>`).join('')}
+      </div>`;
+    disc.before(box);
+
+    box.querySelectorAll('[data-fv]').forEach(b => {
+      b.onclick = () => {
+        const v = b.dataset.fv;
+        if (myFuelCards.has(v)) myFuelCards.delete(v); else myFuelCards.add(v);
+        LS.set('my-fuel-cards', [...myFuelCards]);
+        b.classList.toggle('on', myFuelCards.has(v));
+        enhanceFuelUI();
+      };
+    });
+    $('ux-fuel-only').onchange = e => {
+      onlyMyFuel = e.target.checked;
+      LS.set('only-my-fuel', onlyMyFuel);
+      enhanceFuelUI();
+    };
+
+    const origRenderFuel = renderFuel;
+    renderFuel = function () {
+      origRenderFuel();
+      enhanceFuelUI();
+    };
+    enhanceFuelUI();
+  }
+
+  // =====================================================================
+  // 指令 3C：Skeleton 骨架屏載入 + 單張卡片獨立重試
+  // =====================================================================
+  const skelHtml = (n = 2) => Array.from({ length: n }, () => '<div class="ux-skel lg"></div>').join('');
+
+  function attachRetry(containerId, fn, label = '重新載入') {
+    const el = $(containerId);
+    if (!el || el.querySelector('.ux-retry-btn')) return;
+    if (/⚠️|失敗|未能載入/.test(el.textContent || '')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ux-retry-btn';
+      btn.textContent = '🔄 ' + label;
+      btn.onclick = () => {
+        el.innerHTML = skelHtml(1);
+        fn();
+      };
+      el.appendChild(btn);
+    }
+  }
+
+  function initSkeletonAndRetry() {
+    // 初始將「載入中…」換成骨架屏
+    [['weather-now', 1], ['overview-news', 2], ['park-list', 3], ['fuel-table', 2], ['list-incidents', 2], ['list-works', 2]]
+      .forEach(([id, n]) => {
+        const el = $(id);
+        if (el && /載入中/.test(el.textContent)) el.innerHTML = skelHtml(n);
+      });
+
+    const wrapLoader = (fnName, containerIds) => {
+      const orig = window[fnName];
+      if (typeof orig !== 'function') return;
+      window[fnName] = async function (...args) {
+        const res = await orig.apply(this, args);
+        containerIds.forEach(id => attachRetry(id, () => window[fnName](...args)));
+        return res;
+      };
+    };
+    wrapLoader('loadWeather', ['weather-now']);
+    wrapLoader('loadIncidents', ['list-incidents', 'overview-news']);
+    wrapLoader('loadWorks', ['list-works']);
+    wrapLoader('loadParks', ['park-list']);
+    wrapLoader('loadFuel', ['fuel-table', 'fuel-status']);
+    wrapLoader('loadMeters', ['meter-status']);
+  }
+
+  // =====================================================================
+  // 啟動所有升級模組
+  // =====================================================================
+  initThemeToggle();
+  reorganizeOverview();
+  init5Tabs();
+  initLayerPopover();
+  initBottomSheet();
+  initParkingUpgrades();
+  initRouteUpgrades();
+  initTollUpgrades();
+  initFuelUpgrades();
+  initSkeletonAndRetry();
+})();
+</script>
+<!-- ==================== UX v2 升級補丁 結束 ==================== -->
 </html>
