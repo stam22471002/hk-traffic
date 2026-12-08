@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-GwhGWAFtPe0FwM4um4xZ0QIwbiZMD090ZjqZZXSYMPw=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-X04xhbeRO4URsyImmYwtplm/XQEQgRDMuY5pH5ek5io=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 平台管理員後台</title>
@@ -167,6 +167,9 @@ const PS_ERR = {
   'PS:NO_LOCATION': '搵唔到呢個停車場', 'PS:BAD_PLATE': '車牌格式唔啱', 'PS:NAME': '名稱要 2 至 30 個字',
   'PS:BAY_MODE': '呢個停車場用緊平面圖，車位數由平面圖計，請去「平面圖編輯」改', 'PS:BAY_BUSY': '呢個車位有車或者已預留，而家唔可以咁做',
   'PS:USE_EXIT': '預約車要經出閘收費，請用「模擬出閘」', 'PS:HAS_LAYOUT': '已經有平面圖', 'PS:BAD_LAYOUT': '平面圖資料唔啱（樓層大細 200–4000，車位編號只可以用英文字母、數字同 -）',
+  'PS:DEMO_AUTH': '數據庫唔俾開示範帳戶（auth.users 權限）。可以喺 Supabase → Authentication → Users 手動加幾個帳戶代替',
+  'PS:NO_DEMO': '未有得閒嘅示範司機', 'PS:DUP_RECEIPT': '呢張單已經蓋過印', 'PS:SPEND_LOW': '消費未夠優惠門檻', 'PS:NOT_PARKED': '你而家冇泊緊車（要有預約或者排隊入場）',
+  'PS:BAD_SLOT': '時段要喺 30 分鐘後至 7 日內',
   'PS:NEED_STAY': '請揀預計泊幾耐', 'PS:DUP_CODE': '車位編號重複', 'PS:BAD_IMAGE': '背景圖唔啱：只接受 PNG／JPG／WebP，最大約 1 MB'
 };
 const PS_AUTH_ERR = [
@@ -381,7 +384,9 @@ function applyFormHtml(title, intro, fields, note) {
 }
 
 // 審計紀錄：常見動作用中文顯示（其他照原名）
-const ACT_NAME = { reveal_contact: '👁 查看車主資料', set_lpr_conf: '改自動開閘門檻', set_quota: '改預約上限', consent: '同意私隱政策' };
+const ACT_NAME = { reveal_contact: '👁 查看車主資料', set_lpr_conf: '改自動開閘門檻', set_quota: '改預約上限', consent: '同意私隱政策',
+  demo_drivers: '🧪 產生示範司機', demo_clear: '🧪 刪除示範司機', sim_driver: '🧪 模擬司機', validate: '🛍️ 商戶蓋印', save_offer: '🛍️ 改泊車優惠',
+  booking_bound: '🗓️ 將來預約分配車位', booking_bumped: '🗓️ 將來預約取消（場滿）', val_fail: '🛍️ 蓋印失敗' };
 // =====================================================================
 // 平台管理員後台（只限 ParkSmart 平台管理員）
 // 審批營運商、商戶、新停車場；睇全平台數字；設定角色；審計記錄
@@ -506,7 +511,30 @@ function renderPeople() {
         <p class="small muted">一般情況唔使喺度設定：營運商同商戶自己喺後台申請，你喺「📋 審批」批准就得。</p></div>
       <div class="card"><h2>🧾 審計記錄（最近 40）</h2><div class="tbl-wrap" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>時間</th><th>動作</th><th>邊個</th></tr></thead><tbody>
         ${a.audit.map(x => `<tr><td class="small">${dt(x.at)}</td><td class="small">${esc(ACT_NAME[x.action] || x.action)}${x.entity ? `<span class="muted">．${esc(x.entity)} ${esc(x.entity_id || '')}</span>` : ''}</td><td class="small">${esc(x.actor || '系統')}</td></tr>`).join('')}
-      </tbody></table></div></div></div>`;
+      </tbody></table></div></div></div>
+    <div class="card" style="margin-top:14px"><h2>🧪 示範司機</h2>
+      <p class="small">示範用嘅假司機帳戶（冇密碼，登入唔到），每個有一架隨機車牌嘅車。停車場管理系統開「模擬車流」嗰陣，佢哋會預約、場滿時遙距排隊、叫號後駛入，
+        「🗓️ 預約時間表」亦可以用佢哋加將來預約。全部標明係示範，可以一鍵刪除。</p>
+      <p data-demo class="small muted">讀緊…</p>
+      <div class="btns"><button class="btn ghost sm" data-gen="10">＋ 產生 10 個</button><button class="btn ghost sm" data-gen="30">＋ 產生 30 個</button>
+        <button class="btn ghost sm" data-clr style="color:var(--bad)">🗑️ 全部刪除</button></div>
+      <div class="err" data-derr></div></div>`;
+  const demoInfo = async () => {
+    const el = app.querySelector('[data-demo]');
+    try { const c = await rpc('ps_admin_demo_count'); el.textContent = c.count ? `而家有 ${c.count} 個示範司機（${c.busy} 個有預約或者泊緊車）。` : '未有示範司機。'; }
+    catch (err) { el.textContent = err.message; }
+  };
+  demoInfo();
+  app.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => busy(b, async () => {
+    app.querySelector('[data-derr]').textContent = '';
+    try { const r = await rpc('ps_admin_demo_drivers', { p_count: +b.dataset.gen }); toast(`✅ 產生咗 ${r.created} 個示範司機`); demoInfo(); }
+    catch (err) { app.querySelector('[data-derr]').textContent = err.message; }
+  }));
+  app.querySelector('[data-clr]').onclick = e => busy(e.currentTarget, async () => {
+    if (!confirm('刪除全部示範司機？佢哋未入閘嘅預約同籌會取消，泊緊嘅示範車當走咗。')) return;
+    try { const r = await rpc('ps_admin_demo_clear'); toast(`🗑️ 刪除咗 ${r.deleted} 個示範司機`); demoInfo(); }
+    catch (err) { app.querySelector('[data-derr]').textContent = err.message; }
+  });
   const rf = app.querySelector('[data-role]');
   rf.onsubmit = e => { e.preventDefault(); busy(rf.querySelector('button'), async () => {
     const d = formData(rf);
