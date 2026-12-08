@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-eOhPF8jieThT0wC2lWBwOIqBU5++ABUXYNqjx2ueqT0=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-F21ch1YG01K58N7VU+ifh/K5P8zW6T1J7jT3AyyGe7E=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 商戶後台</title>
@@ -129,6 +129,14 @@ details.box p { margin: 6px 0; }
   .poster { border-width: 4px; }
 }
 
+/* v6：蓋印 */
+.val-ok { display: grid; gap: 2px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--ok-soft, rgba(12,163,12,.12)); border: 1px solid rgba(12,163,12,.45); }
+.val-ok small { color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 6px 12px; cursor: pointer; color: inherit; font: inherit; font-size: 13px; }
+.seg button.on { background: var(--accent-soft, rgba(57,135,229,.16)); font-weight: 600; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+
 </style>
 </head>
 <body>
@@ -186,6 +194,9 @@ const PS_ERR = {
   'PS:NO_LOCATION': '搵唔到呢個停車場', 'PS:BAD_PLATE': '車牌格式唔啱', 'PS:NAME': '名稱要 2 至 30 個字',
   'PS:BAY_MODE': '呢個停車場用緊平面圖，車位數由平面圖計，請去「平面圖編輯」改', 'PS:BAY_BUSY': '呢個車位有車或者已預留，而家唔可以咁做',
   'PS:USE_EXIT': '預約車要經出閘收費，請用「模擬出閘」', 'PS:HAS_LAYOUT': '已經有平面圖', 'PS:BAD_LAYOUT': '平面圖資料唔啱（樓層大細 200–4000，車位編號只可以用英文字母、數字同 -）',
+  'PS:DEMO_AUTH': '數據庫唔俾開示範帳戶（auth.users 權限）。可以喺 Supabase → Authentication → Users 手動加幾個帳戶代替',
+  'PS:NO_DEMO': '未有得閒嘅示範司機', 'PS:DUP_RECEIPT': '呢張單已經蓋過印', 'PS:SPEND_LOW': '消費未夠優惠門檻', 'PS:NOT_PARKED': '你而家冇泊緊車（要有預約或者排隊入場）',
+  'PS:BAD_SLOT': '時段要喺 30 分鐘後至 7 日內',
   'PS:NEED_STAY': '請揀預計泊幾耐', 'PS:DUP_CODE': '車位編號重複', 'PS:BAD_IMAGE': '背景圖唔啱：只接受 PNG／JPG／WebP，最大約 1 MB'
 };
 const PS_AUTH_ERR = [
@@ -404,9 +415,9 @@ function applyFormHtml(title, intro, fields, note) {
 // =====================================================================
 const QR_SDK = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 const QR_SRI = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
-const MC = { home: null, edit: null };
+const MC = { home: null, edit: null, val: null, by: 'code', last: null };
 const AUTH_OPTS = {
-  title: '商戶後台', intro: '小店、餐廳用：開泊車優惠券吸引司機幫襯，睇幾多人領、幾多人用。',
+  title: '商戶後台', intro: '小店、餐廳用：客人消費滿額送免費泊車（蓋印），或者開泊車優惠券吸引司機幫襯。',
   onReady: () => mcLoad(), onSignedOut: () => {}
 };
 
@@ -425,6 +436,7 @@ async function mcLoad() {
     app.querySelector('[data-r]').onclick = () => mcLoad();
     return;
   }
+  try { MC.val = await rpc('ps_mc_offers'); } catch (e) { MC.val = { offers: [], recent: [], stats: {} }; }
   renderDash();
 }
 
@@ -462,6 +474,7 @@ function renderDash() {
       <div class="kpi"><div class="k">司機慳咗</div><div class="v">${money(disc)}</div></div>
       <div class="kpi warn"><div class="k">你承擔</div><div class="v">${money(cost)}</div></div></div>
       <p class="small muted" style="margin:10px 0 0">「使用」= 司機泊車出閘時用咗呢張優惠券。你承擔嘅金額 = 折扣 × 你設定嘅分擔 %；其餘由 ParkSmart 平台承擔。</p></div>
+    ${valHtml()}
     <div class="grid2">
       <div class="card"><h2>${e ? '✏️ 修改優惠券 ' + esc(e.code) : '➕ 開新優惠券'}</h2>
         <form class="form" data-f>
@@ -492,6 +505,7 @@ function renderDash() {
       ${h.redemptions.map(r => `<tr><td class="small">${dt(r.at)}</td><td>${esc(r.code)}</td><td class="small">${esc(r.location || '—')}</td><td class="num">${money(r.discount)}</td><td class="num">${money(r.merchant_cost)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">未有人用</td></tr>'}
     </tbody></table></div></div>`;
 
+  bindVal(app);
   const f = app.querySelector('[data-f]');
   const share = f.querySelector('[name=share]'), type = f.querySelector('[name=type]'), val = f.querySelector('[name=value]');
   const upd = () => {
@@ -519,6 +533,71 @@ function renderDash() {
   });
   app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { MC.edit = cs.find(c => c.id === +b.dataset.edit); renderDash(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   app.querySelectorAll('[data-qr]').forEach(b => b.onclick = () => openPoster(cs.find(c => c.id === +b.dataset.qr)));
+}
+
+// ---------- 消費泊車優惠：客人消費滿額 → 喺佢今次泊車加免費時間（蓋印） ----------
+const FREE_OPTS = [[30, '30 分鐘'], [60, '1 小時'], [120, '2 小時'], [180, '3 小時'], [240, '4 小時'], ['', '全免']];
+const freeTxt = m => m == null ? '全免' : m < 60 ? `${m} 分鐘` : m % 60 ? `${(m / 60).toFixed(1)} 小時` : `${m / 60} 小時`;
+function valHtml() {
+  const v = MC.val || { offers: [], recent: [], stats: {} }, h = MC.home, st = v.stats || {}, r = MC.last;
+  const act = v.offers.filter(o => o.is_active);
+  return `<div class="grid2">
+    <div class="card"><h2>🛍️ 為客人蓋印（消費泊車優惠）</h2>
+      ${act.length ? `<form class="form" data-vf>
+        <div class="seg" style="align-self:start"><button type="button" data-by="code" class="${MC.by === 'code' ? 'on' : ''}">客人 App 優惠碼</button><button type="button" data-by="plate" class="${MC.by === 'plate' ? 'on' : ''}">車牌</button></div>
+        ${MC.by === 'code' ? '<label class="f">6 位數優惠碼（客人喺 ParkSmart App 撳「出示泊車優惠碼」）<input name="code" inputmode="numeric" maxlength="7" required autocomplete="off" placeholder="123 456" class="mono" style="font-size:22px;letter-spacing:4px"></label>'
+          : '<label class="f">車牌（冇用 App 嘅客人）<input name="plate" maxlength="10" required autocomplete="off" placeholder="例如 AB1234" style="text-transform:uppercase"></label>'}
+        <div class="row"><label class="f">消費金額（$）<input type="number" name="spend" min="0" step="0.1" required></label>
+          <label class="f">單號（同一張單只可以用一次）<input name="receipt" maxlength="40" required autocomplete="off"></label></div>
+        <div class="err" data-verr></div><div><button class="btn">✅ 蓋印</button></div></form>
+        ${r ? `<div class="val-ok"><b>✅ ${esc(r.plate)}．${esc(r.location)}</b><span>${r.added_min == null ? '今次泊車全免' : `加咗 ${freeTxt(r.added_min)}`}．${r.free_all ? '已經全免' : `合共免 ${freeTxt(r.free_min)}`}</span><small>${hhmm(r.entry_at)} 入場．你只會見到遮咗嘅車牌</small></div>` : ''}`
+        : '<p class="small muted">先喺右邊設定泊車優惠，例如「喺 XX 商場停車場泊車，消費滿 $300 免 2 小時」。</p>'}</div>
+    <div class="card"><h2>🅿️ 我嘅泊車優惠</h2>
+      <div class="tbl-wrap"><table><thead><tr><th>停車場</th><th>消費滿</th><th>送</th><th>狀態</th></tr></thead><tbody>
+        ${v.offers.map(o => `<tr><td class="small">${esc(o.location)}</td><td>$${num(o.min_spend)}</td><td>${freeTxt(o.free_min)}</td>
+          <td><label class="check" style="align-items:center"><input type="checkbox" data-oact="${o.id}" ${o.is_active ? 'checked' : ''}> ${o.is_active ? '生效' : '暫停'}</label></td></tr>`).join('') || '<tr><td colspan="4" class="empty">未有</td></tr>'}
+      </tbody></table></div>
+      <form class="form" data-of style="margin-top:10px"><div class="row" style="grid-template-columns:1.6fr 1fr 1fr auto;align-items:end">
+        <label class="f">停車場<select name="loc" required>${h.locations.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select></label>
+        <label class="f">消費滿 $<input type="number" name="min" min="0" max="100000" step="1" value="300" required></label>
+        <label class="f">送<select name="free">${FREE_OPTS.map(([m, t]) => `<option value="${m}" ${m === 120 ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <button class="btn ghost">＋ 加</button></div><div class="err" data-oerr></div></form>
+      <p class="small muted">司機喺地圖、預約同泊緊車嘅畫面都會見到你嘅優惠，吸引佢入嚟幫襯。同一個停車場可以設幾級（例如滿 $300 免 2 小時、滿 $800 全免），系統自動揀最著數嗰級。</p></div></div>
+    <div class="card"><h2>📈 蓋印記錄</h2><div class="kpis">
+      <div class="kpi"><div class="k">今日蓋印</div><div class="v">${st.today ?? 0}</div></div>
+      <div class="kpi"><div class="k">30 日蓋印</div><div class="v">${st.month ?? 0}</div></div>
+      <div class="kpi ok"><div class="k">30 日帶嚟消費</div><div class="v">${money(st.spend_30d)}</div></div>
+      <div class="kpi"><div class="k">30 日送出泊車</div><div class="v">${st.free_hours_30d ?? 0}<small> 小時</small></div></div>
+      <div class="kpi"><div class="k">30 日全免</div><div class="v">${st.full_free_30d ?? 0}<small> 次</small></div></div>
+      <div class="kpi warn"><div class="k">估計泊車補貼</div><div class="v">${money(st.cost_30d)}</div></div></div>
+      <p class="small muted" style="margin:8px 0">估計補貼＝送出嘅免費時數 × 停車場時租（全免嗰啲要等出閘先知，未計）。</p>
+      <div class="tbl-wrap"><table><thead><tr><th>時間</th><th>車牌</th><th>停車場</th><th class="num">消費</th><th>單號</th><th>送</th></tr></thead><tbody>
+        ${(v.recent || []).map(x => `<tr><td class="small">${dt(x.at)}</td><td class="mono">${esc(x.plate || '—')}</td><td class="small">${esc(x.location)}</td><td class="num">${money(x.spend)}</td><td class="small">${esc(x.receipt)}</td><td>${freeTxt(x.free_min)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">未有</td></tr>'}
+      </tbody></table></div></div>`;
+}
+function bindVal(app) {
+  app.querySelectorAll('[data-by]').forEach(b => b.onclick = () => { MC.by = b.dataset.by; renderDash(); });
+  const vf = app.querySelector('[data-vf]');
+  if (vf) vf.onsubmit = ev => { ev.preventDefault(); busy(vf.querySelector('button:not([type=button])'), async () => {
+    const d = formData(vf), errEl = vf.querySelector('[data-verr]');
+    errEl.textContent = '';
+    try {
+      const r = await rpc('ps_mc_validate', { p_code: d.code || null, p_plate: d.plate || null, p_spend: +d.spend, p_receipt: d.receipt });
+      if (!r.ok) { errEl.textContent = r.error === 'PS:SPEND_LOW' ? `消費未夠：最少要 $${num(r.need)}` : r.error === 'PS:NOT_FOUND' ? (MC.by === 'code' ? '搵唔到：優惠碼唔啱、過咗期，或者架車唔係泊喺你有優惠嘅停車場' : '搵唔到：呢架車而家冇泊喺你有優惠嘅停車場') : msgOf({ message: r.error }); return; }
+      MC.last = r; toast('✅ 已蓋印'); MC.val = await rpc('ps_mc_offers'); renderDash();
+    } catch (err) { errEl.textContent = err.message; }
+  }); };
+  const of = app.querySelector('[data-of]');
+  if (of) of.onsubmit = ev => { ev.preventDefault(); busy(of.querySelector('button'), async () => {
+    const d = formData(of);
+    try { await rpc('ps_mc_save_offer', { p_id: null, p_location: +d.loc, p_min_spend: +d.min, p_free_min: d.free ? +d.free : null, p_active: true }); toast('✅ 已加泊車優惠'); MC.val = await rpc('ps_mc_offers'); renderDash(); }
+    catch (err) { of.querySelector('[data-oerr]').textContent = err.message; }
+  }); };
+  app.querySelectorAll('[data-oact]').forEach(cb => cb.onchange = async () => {
+    const o = MC.val.offers.find(x => x.id === +cb.dataset.oact);
+    try { await rpc('ps_mc_save_offer', { p_id: o.id, p_location: o.location_id, p_min_spend: +o.min_spend, p_free_min: o.free_min, p_active: cb.checked }); MC.val = await rpc('ps_mc_offers'); renderDash(); }
+    catch (err) { toast('⚠️ ' + err.message, 4000); cb.checked = !cb.checked; }
+  });
 }
 
 // ---------- QR 海報（可以直接列印） ----------
