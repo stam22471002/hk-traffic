@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-PXjAGZhaKN8iWaIr5ako144dJEe7NmFdA74A8eVz9us=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-0UtNw1bESqm93BNECfvCHWOOmzQH0IRrXsVAZZ5HS8U=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 商戶後台</title>
@@ -427,6 +427,7 @@ const durTxt = m => m == null ? '—' : m < 60 ? `${m} 分鐘` : `${Math.floor(m
 const stlFree = i => i.kind === 'coupon' ? '優惠券' : i.free_min == null ? '全免' : durTxt(i.free_min);
 const stlMonths = S => [...new Set([ymKey(S.this_month), ymKey(S.period), ...(S.months || []).map(m => ymKey(m.period))])].sort().reverse();
 const stlOld = e => /settlement|function|schema cache/i.test(String(e || ''));
+const STL_KIND = { app_fee: 'App 代收', validation: '商戶蓋印', coupon: '優惠券' };
 
 const AUTH_OPTS = {
   title: '商戶後台', intro: '小店、餐廳用：客人消費滿額送免費泊車（蓋印），或者開泊車優惠券吸引司機幫襯。',
