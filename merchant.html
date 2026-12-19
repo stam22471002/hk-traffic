@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-F21ch1YG01K58N7VU+ifh/K5P8zW6T1J7jT3AyyGe7E=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-PXjAGZhaKN8iWaIr5ako144dJEe7NmFdA74A8eVz9us=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 商戶後台</title>
@@ -197,6 +197,7 @@ const PS_ERR = {
   'PS:DEMO_AUTH': '數據庫唔俾開示範帳戶（auth.users 權限）。可以喺 Supabase → Authentication → Users 手動加幾個帳戶代替',
   'PS:NO_DEMO': '未有得閒嘅示範司機', 'PS:DUP_RECEIPT': '呢張單已經蓋過印', 'PS:SPEND_LOW': '消費未夠優惠門檻', 'PS:NOT_PARKED': '你而家冇泊緊車（要有預約或者排隊入場）',
   'PS:BAD_SLOT': '時段要喺 30 分鐘後至 7 日內',
+  'PS:PERIOD_OPEN': '呢個月仲未完，下個月先可以出月結單', 'PS:ALREADY_PAID': '呢張月結單已經記低咗付款',
   'PS:NEED_STAY': '請揀預計泊幾耐', 'PS:DUP_CODE': '車位編號重複', 'PS:BAD_IMAGE': '背景圖唔啱：只接受 PNG／JPG／WebP，最大約 1 MB'
 };
 const PS_AUTH_ERR = [
@@ -415,7 +416,18 @@ function applyFormHtml(title, intro, fields, note) {
 // =====================================================================
 const QR_SDK = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
 const QR_SRI = 'sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k';
-const MC = { home: null, edit: null, val: null, by: 'code', last: null };
+const MC = { home: null, edit: null, val: null, by: 'code', last: null, stl: null, stlPeriod: null };
+// ---------- v6.3 商戶代付月結：共用 ----------
+const ymKey = p => String(p || '').slice(0, 10);
+const ymLabel = p => { const [y, m] = ymKey(p).split('-'); return `${y} 年 ${+m} 月`; };
+const STL_ST = { open: ['進行中（月尾截數）', ''], pending: ['待出單', 'warn'], issued: ['已出單．未付款', 'warn'], paid: ['已付款', 'ok'] };
+const stlPill = s => { const [t, c] = STL_ST[s?.status] || ['—', '']; return `<span class="pill ${c}">${t}</span>`; };
+const stlNo = (pre, s, p) => s?.id ? `${pre}-${ymKey(p).slice(0, 7).replace('-', '')}-${String(s.id).padStart(4, '0')}` : '—';
+const durTxt = m => m == null ? '—' : m < 60 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}`;
+const stlFree = i => i.kind === 'coupon' ? '優惠券' : i.free_min == null ? '全免' : durTxt(i.free_min);
+const stlMonths = S => [...new Set([ymKey(S.this_month), ymKey(S.period), ...(S.months || []).map(m => ymKey(m.period))])].sort().reverse();
+const stlOld = e => /settlement|function|schema cache/i.test(String(e || ''));
+
 const AUTH_OPTS = {
   title: '商戶後台', intro: '小店、餐廳用：客人消費滿額送免費泊車（蓋印），或者開泊車優惠券吸引司機幫襯。',
   onReady: () => mcLoad(), onSignedOut: () => {}
@@ -437,6 +449,7 @@ async function mcLoad() {
     return;
   }
   try { MC.val = await rpc('ps_mc_offers'); } catch (e) { MC.val = { offers: [], recent: [], stats: {} }; }
+  await loadStl();
   renderDash();
 }
 
@@ -475,6 +488,7 @@ function renderDash() {
       <div class="kpi warn"><div class="k">你承擔</div><div class="v">${money(cost)}</div></div></div>
       <p class="small muted" style="margin:10px 0 0">「使用」= 司機泊車出閘時用咗呢張優惠券。你承擔嘅金額 = 折扣 × 你設定嘅分擔 %；其餘由 ParkSmart 平台承擔。</p></div>
     ${valHtml()}
+    ${stlHtml()}
     <div class="grid2">
       <div class="card"><h2>${e ? '✏️ 修改優惠券 ' + esc(e.code) : '➕ 開新優惠券'}</h2>
         <form class="form" data-f>
@@ -506,6 +520,7 @@ function renderDash() {
     </tbody></table></div></div>`;
 
   bindVal(app);
+  bindStl(app);
   const f = app.querySelector('[data-f]');
   const share = f.querySelector('[name=share]'), type = f.querySelector('[name=type]'), val = f.querySelector('[name=value]');
   const upd = () => {
@@ -533,6 +548,50 @@ function renderDash() {
   });
   app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { MC.edit = cs.find(c => c.id === +b.dataset.edit); renderDash(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   app.querySelectorAll('[data-qr]').forEach(b => b.onclick = () => openPoster(cs.find(c => c.id === +b.dataset.qr)));
+}
+
+// ---------- v6.3 月結單：商戶要俾 ParkSmart 幾多（客人免費／減價泊車，平台先墊支俾停車場） ----------
+async function loadStl() {
+  try { MC.stl = await rpc('ps_mc_settlement', { p_period: MC.stlPeriod }); } catch (e) { MC.stl = { error: e.message }; }
+}
+function stlHtml() {
+  const S = MC.stl;
+  if (!S) return '';
+  if (S.error) return `<div class="card"><h2>🧾 月結單</h2><p class="small muted">${stlOld(S.error) ? '月結單未用得：數據庫未更新，請 ParkSmart 管理員喺 Supabase 重新行最新嘅 schema.sql（v6.3）。' : esc(S.error)}</p></div>`;
+  const per = ymKey(S.period), mon = (S.months || []).find(m => ymKey(m.period) === per);
+  const st = mon?.statement || { status: per >= ymKey(S.this_month) ? 'open' : 'pending' };
+  const tot = S.items.reduce((a, i) => a + (+i.amount || 0), 0);
+  const note = st.status === 'paid' ? `✅ ${dmy(st.paid_at)} 已收到你嘅付款${st.paid_ref ? `（參考：${esc(st.paid_ref)}）` : ''}，多謝。`
+    : st.status === 'issued' ? `📤 ${dmy(st.issued_at)} 已出單。付款時請註明月結單編號 <b class="mono">${stlNo('M', st, per)}</b>；ParkSmart 收到之後會喺呢度標示「已付款」。`
+    : st.status === 'open' ? '今個月仲未完：客人每次出閘，數字會自動加。下個月初 ParkSmart 會出今個月嘅月結單。'
+    : '呢個月已經完咗，ParkSmart 會盡快出月結單。';
+  return `<div class="card"><h2>🧾 月結單：你要俾 ParkSmart 幾多</h2>
+    <div class="btns" style="align-items:center;margin-bottom:10px">
+      <select class="inp" data-stlp style="width:auto;padding:6px 10px">${stlMonths(S).map(p => `<option value="${p}" ${p === per ? 'selected' : ''}>${ymLabel(p)}</option>`).join('')}</select>
+      ${stlPill(st)}<span style="flex:1"></span><button class="btn ghost sm" data-stlcsv ${S.items.length ? '' : 'disabled'}>⬇️ 下載 CSV</button></div>
+    <div class="kpis">
+      <div class="kpi"><div class="k">客人免費／減價泊車</div><div class="v">${S.items.length}<small> 次</small></div></div>
+      <div class="kpi warn"><div class="k">${st.status === 'paid' ? '已俾' : '要俾 ParkSmart'}</div><div class="v">${money(st.total ?? tot)}</div></div>
+      <div class="kpi"><div class="k">月結單編號</div><div class="v mono" style="font-size:16px;white-space:nowrap">${stlNo('M', st, per)}</div></div></div>
+    <p class="small" style="margin:10px 0 4px">${note}</p>
+    <p class="small muted" style="margin:0 0 10px">點計：客人喺你度消費滿額，停車場照放佢走，少收咗嘅泊車費由 ParkSmart 先俾停車場，每月再同你結算。
+      每宗金額 = 你嘅蓋印令車費少咗幾多（同一架車有幾間舖蓋印，按蓋印先後計）；優惠券 = 折扣 × 你承擔嘅 %。每宗都有單號同遮咗嘅車牌，方便你對數。</p>
+    <div class="tbl-wrap" style="max-height:420px;overflow-y:auto"><table><thead><tr><th>出閘時間</th><th>停車場</th><th>車牌</th><th>單號／優惠碼</th><th class="num">消費</th><th>送</th><th>泊咗</th><th class="num">原價</th><th class="num">你要俾</th></tr></thead><tbody>
+      ${S.items.map(i => `<tr><td class="small">${dt(i.at)}</td><td class="small">${esc(i.location)}</td><td class="mono">${esc(i.plate || '—')}</td><td class="small">${esc(i.receipt || '—')}</td>
+        <td class="num">${i.spend == null ? '—' : money(i.spend)}</td><td class="small">${stlFree(i)}</td><td class="small">${durTxt(i.minutes)}</td><td class="num">${money(i.full_fee)}</td><td class="num"><b>${money(i.amount)}</b></td></tr>`).join('')
+        || '<tr><td colspan="9" class="empty">呢個月未有客人用你嘅泊車優惠出閘</td></tr>'}
+    </tbody></table></div></div>`;
+}
+function bindStl(app) {
+  const sel = app.querySelector('[data-stlp]');
+  if (sel) sel.onchange = async () => { MC.stlPeriod = sel.value; sel.disabled = true; await loadStl(); renderDash(); };
+  const b = app.querySelector('[data-stlcsv]');
+  if (b) b.onclick = () => {
+    const S = MC.stl, per = ymKey(S.period);
+    const head = ['出閘時間', '停車場', '車牌', '單號／優惠碼', '消費', '送', '泊咗（分鐘）', '原價', '你要俾'];
+    const rows = S.items.map(i => [dt(i.at), i.location, i.plate, i.receipt, i.spend ?? '', stlFree(i), i.minutes, i.full_fee, i.amount]);
+    download(`parksmart-statement-${per.slice(0, 7)}.csv`, [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\n'));
+  };
 }
 
 // ---------- 消費泊車優惠：客人消費滿額 → 喺佢今次泊車加免費時間（蓋印） ----------
@@ -570,7 +629,7 @@ function valHtml() {
       <div class="kpi"><div class="k">30 日送出泊車</div><div class="v">${st.free_hours_30d ?? 0}<small> 小時</small></div></div>
       <div class="kpi"><div class="k">30 日全免</div><div class="v">${st.full_free_30d ?? 0}<small> 次</small></div></div>
       <div class="kpi warn"><div class="k">估計泊車補貼</div><div class="v">${money(st.cost_30d)}</div></div></div>
-      <p class="small muted" style="margin:8px 0">估計補貼＝送出嘅免費時數 × 停車場時租（全免嗰啲要等出閘先知，未計）。</p>
+      <p class="small muted" style="margin:8px 0">估計補貼＝送出嘅免費時數 × 停車場時租（全免嗰啲要等出閘先知，未計）。實際要俾幾多，以下面「🧾 月結單」為準（出閘先計）。</p>
       <div class="tbl-wrap"><table><thead><tr><th>時間</th><th>車牌</th><th>停車場</th><th class="num">消費</th><th>單號</th><th>送</th></tr></thead><tbody>
         ${(v.recent || []).map(x => `<tr><td class="small">${dt(x.at)}</td><td class="mono">${esc(x.plate || '—')}</td><td class="small">${esc(x.location)}</td><td class="num">${money(x.spend)}</td><td class="small">${esc(x.receipt)}</td><td>${freeTxt(x.free_min)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">未有</td></tr>'}
       </tbody></table></div></div>`;
