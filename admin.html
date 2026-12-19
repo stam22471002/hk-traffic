@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-TaYjmLPF4JGo/e8CUyb/CWhCbBWDs03YgMxeiECfn9I=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-ZN4n3KCf/8EtgC3SBOLJlg3TnALpeoY8vD+IbXHBKgM=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 平台管理員後台</title>
@@ -515,6 +515,7 @@ const durTxt = m => m == null ? '—' : m < 60 ? `${m} 分鐘` : `${Math.floor(m
 const stlFree = i => i.kind === 'coupon' ? '優惠券' : i.free_min == null ? '全免' : durTxt(i.free_min);
 const stlMonths = S => [...new Set([ymKey(S.this_month), ymKey(S.period), ...(S.months || []).map(m => ymKey(m.period))])].sort().reverse();
 const stlOld = e => /settlement|function|schema cache/i.test(String(e || ''));
+const STL_KIND = { app_fee: 'App 代收', validation: '商戶蓋印', coupon: '優惠券' };
 
 // 平台：每月向商戶收（客人免費／減價泊車嘅錢），再俾返停車場營運商
 async function renderSettle() {
@@ -522,22 +523,23 @@ async function renderSettle() {
   if (!app.querySelector('[data-stladm]')) app.innerHTML = '<div class="card" data-stladm><p class="small muted">讀緊…</p></div>';
   let S;
   try { S = await rpc('ps_admin_settlement', { p_period: AD.stlPeriod }); }
-  catch (e) { app.innerHTML = `<div class="card"><h2>💰 月結</h2><p class="small muted">${stlOld(e.message) ? '數據庫未更新：請喺 Supabase → SQL Editor 重新行最新嘅 schema.sql（v6.3）。' : esc(e.message)}</p></div>`; return; }
+  catch (e) { app.innerHTML = `<div class="card"><h2>💰 平台月結</h2><p class="small muted">${stlOld(e.message) ? '數據庫未更新：請喺 Supabase → SQL Editor 重新行最新嘅 schema.sql（v6.3）。' : esc(e.message)}</p></div>`; return; }
   if (AD.tab !== 'settle') return;
   const per = ymKey(S.period);
-  const own = (+S.carpark_total || 0) - (+S.merchant_total || 0);
+  const own = S.platform_cost ?? ((+S.carpark_total || 0) - (+S.merchant_total || 0));
   const unissued = S.merchants.concat(S.carparks).filter(x => !x.statement.id).length;
   const rowAct = (x, label) => x.statement.status === 'issued'
     ? `<div class="btns" style="flex-wrap:nowrap"><input class="inp" data-ref="${x.statement.id}" maxlength="80" placeholder="轉數參考號碼" style="width:150px;padding:5px 8px;font-size:13px"><button class="btn ghost sm" data-paid="${x.statement.id}">${label}</button></div>`
     : x.statement.status === 'paid' ? `<span class="small muted">${dmy(x.statement.paid_at)}${x.statement.paid_ref ? '．' + esc(x.statement.paid_ref) : ''}</span>` : '';
-  app.innerHTML = `<div class="card" data-stladm><h2>💰 商戶代付月結</h2>
-      <p class="small muted" style="margin-top:0">客人喺商戶消費滿額免費泊車（或者用商戶優惠券），停車場照放車。ParkSmart 每月向商戶收返呢筆錢，再俾返停車場營運商；平台自己出嘅優惠由平台承擔。每宗喺出閘時自動記低。</p>
+  app.innerHTML = `<div class="card" data-stladm><h2>💰 平台月結</h2>
+      <p class="small muted" style="margin-top:0">停車場營運商每月收到兩樣錢：① 預約／排隊司機經 App 俾嘅泊車費（平台代收）；② 客人喺商戶消費滿額免費泊車或者用優惠券，停車場照放車，平台先墊支。平台再向商戶收返佢哋嗰份；平台自己出嘅優惠由平台承擔。每宗喺出閘時自動記低。</p>
       <div class="btns" style="align-items:center;margin-bottom:12px">
         <select class="inp" data-stlp style="width:auto;padding:6px 10px">${stlMonths(S).map(p => `<option value="${p}" ${p === per ? 'selected' : ''}>${ymLabel(p)}${p === ymKey(S.this_month) ? '（進行中）' : ''}</option>`).join('')}</select>
         <button class="btn sm" data-issue ${S.can_issue && unissued ? '' : 'disabled'}>📤 出 ${ymLabel(per)} 月結單</button>
         <span class="small muted">${!S.can_issue ? '呢個月仲未完，下個月先出得單。' : unissued ? `有 ${unissued} 張未出。` : S.merchants.length + S.carparks.length ? '全部已出單。' : ''}</span>
         <span style="flex:1"></span><button class="btn ghost sm" data-stlcsv ${S.merchants.length + S.carparks.length ? '' : 'disabled'}>⬇️ 下載 CSV</button></div>
-      <div class="kpis four">
+      <div class="kpis">
+        <div class="kpi"><div class="k">App 代收（預約司機）</div><div class="v">${money(S.app_fee_total)}</div></div>
         <div class="kpi ok"><div class="k">商戶要俾平台</div><div class="v">${money(S.merchant_total)}</div></div>
         <div class="kpi warn"><div class="k">平台要俾停車場</div><div class="v">${money(S.carpark_total)}</div></div>
         <div class="kpi"><div class="k">平台自己承擔（優惠）</div><div class="v">${money(own)}</div></div>
