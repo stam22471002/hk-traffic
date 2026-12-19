@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-hsKuMS4QJBgM8QzdB+tRPLcW34e7HZ0LZTYBLbUMBt8=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-bFsXP1ul8UbZ0luKa0aaZ1tUJmyCLIJBWXhfT+B6knU=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 停車場管理系統</title>
@@ -109,25 +109,43 @@ details.box p { margin: 6px 0; }
 .status-card .big { font-size: 40px; }
 @media (max-width: 560px) { .top-in { gap: 8px; } .brand small { display: none; } .who { display: none; } .tabs { overflow-x: auto; white-space: nowrap; } }
 
-/* ===== 停車場管理系統：深色控制室 ===== */
+/* ===== 停車場管理系統：淺色（預設）／深色控制室（右上角切換） ===== */
 :root {
+  --bg: #eceff1; --card: #ffffff; --ink: #13202b; --muted: #66727e; --line: #d6dde3; --soft: #f2f5f7;
+  --accent: #1f5fbf; --accent-ink: #ffffff; --accent-soft: rgba(31, 95, 191, 0.1);
+  --ok: #1e8e3e; --ok-soft: #e6f4ea; --warn: #a86400; --warn-soft: #fff4e0; --bad: #c62828; --bad-soft: #fdecea; --serious: #d9622b;
+  --s1: #2a78d6; --s2: #d95926; --grid: #e3e8ec; --axis: #b9c3cc;
+  --s-book: #2a78d6; --s-queue: #eb6834; --s-walk: #6250d6; --s-res: #eda100; --s-free: #dde3e8; --s-prot: #b77c00; --s-off: #9aa5af;
+  --inset: #f5f7f8; --field: #ffffff; --field-line: #cfd7de; --th: #f2f5f7; --pill: #eef2f5; --tbl-line: #e3e7ed; --row-line: rgba(0, 0, 0, 0.04);
+  --tip-bg: #13202b; --tip-ink: #ffffff; --toast-bg: #13202b; --toast-ink: #ffffff; --top-bg: rgba(255, 255, 255, 0.94);
+  --r-ok: #1e8e3e; --r-bad: #c62828;
+  --fp-line: #c4ccd4; --fp-fill: #eef1f4; --fp-text: #6f7d8a; --fp-ramp: #1f5fbf;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  color-scheme: light;
+}
+html[data-theme="dark"] {
   --bg: #0b1016; --card: #121a23; --ink: #e6edf5; --muted: #8b9bb0; --line: #243243; --soft: #182330;
   --accent: #3987e5; --accent-ink: #ffffff; --accent-soft: rgba(57, 135, 229, 0.16);
   --ok: #0ca30c; --ok-soft: rgba(12, 163, 12, 0.16); --warn: #fab219; --warn-soft: rgba(250, 178, 25, 0.14);
   --bad: #d03b3b; --bad-soft: rgba(208, 59, 59, 0.16); --serious: #ec835a;
   --s1: #3987e5; --s2: #d95926; --grid: #1f2b38; --axis: #33465c;
+  --s-book: #3987e5; --s-queue: #d95926; --s-walk: #9085e9; --s-res: #c98500; --s-free: #28323b; --s-prot: #e0a43a; --s-off: #5b6b7f;
+  --inset: #0d141c; --field: #0e151d; --field-line: #2a394b; --th: #151f2a; --pill: #1c2836; --tbl-line: #1c2735; --row-line: rgba(255, 255, 255, 0.03);
+  --tip-bg: #e6edf5; --tip-ink: #0b1016; --toast-bg: #e6edf5; --toast-ink: #0b1016; --top-bg: rgba(11, 16, 22, 0.92);
+  --r-ok: #4cc94c; --r-bad: #ff7b7b;
+  --fp-line: #2c3b4d; --fp-fill: #121b25; --fp-text: #7f93aa; --fp-ramp: #3987e5;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.25);
   color-scheme: dark;
 }
-body { background: radial-gradient(1200px 600px at 70% -10%, #13202e 0%, var(--bg) 60%) fixed; }
-.top { background: rgba(11, 16, 22, 0.92); backdrop-filter: blur(6px); }
+html[data-theme="dark"] body { background: radial-gradient(1200px 600px at 70% -10%, #13202e 0%, var(--bg) 60%) fixed; }
+.top { background: var(--top-bg); backdrop-filter: blur(6px); }
 .top-in, .tabs, main { max-width: 1680px; }
 .btn.ghost { background: var(--soft); color: var(--ink); border-color: var(--line); }
-label.f input, label.f select, label.f textarea, .inp { background: #0e151d; color: var(--ink); border-color: #2a394b; }
-th { background: #151f2a; }
-.pill { background: #1c2836; }
+label.f input, label.f select, label.f textarea, .inp { background: var(--field); color: var(--ink); border-color: var(--field-line); }
+th { background: var(--th); }
+.pill { background: var(--pill); }
 details.box { background: var(--soft); }
-#toast { background: #e6edf5; color: #0b1016; }
+#toast { background: var(--toast-bg); color: var(--toast-ink); }
 
 /* 狀態列 */
 .cbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -167,27 +185,51 @@ details.box { background: var(--soft); }
 .ph .small { color: var(--muted); }
 
 /* 平面圖 */
-.fp-wrap { position: relative; background: #0d141c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.fp-wrap { position: relative; background: var(--inset); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .fp-wrap svg { display: block; width: 100%; height: auto; touch-action: manipulation; }
-.legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 5px; }
-.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 2px solid; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--ink); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.legend b { font-variant-numeric: tabular-nums; font-weight: 700; }
+.legend .lv { color: var(--muted); font-size: 12px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; flex: none; }
+.sw.B { background: var(--s-book); } .sw.Q { background: var(--s-queue); } .sw.W { background: var(--s-walk); }
+.sw.R { background: repeating-linear-gradient(45deg, var(--s-res) 0 3px, transparent 3px 6px); border: 1.5px dashed var(--s-res); }
+.sw.P { background: repeating-linear-gradient(135deg, var(--s-prot) 0 2px, transparent 2px 6px); border: 1.5px dashed var(--s-prot); }
+.sw.F { background: var(--s-free); border: 1px solid var(--line); }
+.sw.D { background: repeating-linear-gradient(45deg, var(--s-off) 0 2px, transparent 2px 5px); border: 1px solid var(--s-off); }
 .lvtabs { display: inline-flex; gap: 4px; }
 .lvtabs button { background: var(--soft); border: 1px solid var(--line); color: var(--muted); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 13px; }
 .lvtabs button.on { color: var(--ink); border-color: var(--accent); }
+.sh-outline { fill: none; stroke: var(--fp-line); stroke-width: 3; }
+.sh-wall { fill: var(--fp-line); }
+.sh-core { fill: var(--fp-fill); stroke: var(--fp-line); stroke-width: 2; }
+.sh-lift { fill: var(--fp-fill); stroke: var(--fp-line); }
+.sh-room { fill: var(--fp-fill); stroke: var(--fp-line); stroke-width: 1.5; }
+.sh-stair { fill: url(#stairs); stroke: var(--fp-line); }
+.sh-ramp { fill: var(--fp-fill); stroke: var(--fp-ramp); stroke-dasharray: 8 6; stroke-width: 1.5; }
+.fp-lbl { fill: var(--fp-text); }
+.fp-path { fill: none; stroke: var(--fp-line); stroke-width: 2; stroke-dasharray: 7 7; }
+.fp-arrow { fill: none; stroke: var(--fp-text); stroke-width: 1.5; }
 .bay { cursor: pointer; }
-.bay rect.b { stroke-width: 2; rx: 4; transition: fill 0.4s, stroke 0.4s; }
-.bay.free rect.b { fill: rgba(12, 163, 12, 0.14); stroke: #0ca30c; }
-.bay.reserved rect.b { fill: rgba(250, 178, 25, 0.18); stroke: #fab219; }
-.bay.occupied rect.b { fill: rgba(208, 59, 59, 0.30); stroke: #d03b3b; }
-.bay.disabled rect.b { fill: url(#hatch); stroke: #5b6b7f; }
-.bay:hover rect.b, .bay.sel rect.b { stroke-width: 3.5; filter: brightness(1.25); }
-.bay text { fill: #ffffff; pointer-events: none; font-family: inherit; }
+.bay rect.b { stroke-width: 2.5; rx: 5; transition: fill 0.4s, stroke 0.4s; }
+.bay text { pointer-events: none; font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; fill: var(--ink); }
 .bay .code { font-weight: 700; }
-.bay .sub { fill: #d6e0ea; }
+.bay .sub { opacity: 0.92; }
+.bay.free rect.b { fill: var(--s-free); stroke: var(--line); }
+.bay.free text { fill: var(--muted); }
+.bay.occ rect.b, .bay.occupied rect.b { fill: var(--s-walk); stroke: var(--s-walk); }
+.bay.occ.src-booking rect.b { fill: var(--s-book); stroke: var(--s-book); }
+.bay.occ.src-queue rect.b { fill: var(--s-queue); stroke: var(--s-queue); }
+.bay.occ text { fill: #ffffff; }
+.bay.res rect.b { fill: url(#hatch-res); stroke: var(--s-res); stroke-dasharray: 9 5; }
+.bay.prot rect.b { fill: url(#hatch-prot); stroke: var(--s-prot); stroke-dasharray: 4 4; }
+.bay.disabled rect.b { fill: url(#hatch); stroke: var(--s-off); }
+.bay.disabled text { fill: var(--muted); }
+.bay:hover rect.b { stroke-width: 4; }
+.bay.sel rect.b { stroke: var(--ink); stroke-width: 4.5; stroke-dasharray: none; }
 .bay.flash rect.b { animation: flash 1.2s ease-out 2; }
 @keyframes flash { 0% { filter: brightness(2.2); } 100% { filter: brightness(1); } }
-.fp-tip { position: absolute; pointer-events: none; background: #e6edf5; color: #0b1016; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5;
+.fp-tip { position: absolute; pointer-events: none; background: var(--tip-bg); color: var(--tip-ink); border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); max-width: 240px; z-index: 5; display: none; }
 .fp-tip b { font-size: 14px; }
 .bay-detail { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--soft); display: none; }
@@ -205,8 +247,8 @@ details.box { background: var(--soft); }
 .cam .cr { position: absolute; right: 8px; top: 6px; font-size: 11px; color: #9fb3c8; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
 .cam.off::after { content: '鏡頭停用'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); background: rgba(0, 0, 0, 0.6); }
 .ocr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.ocr figure { margin: 0; background: #0d141c; border: 1px solid var(--line); border-radius: 8px; padding: 6px; text-align: center; }
-.ocr figcaption { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.ocr figure { margin: 0; background: #0d141c; border: 1px solid #1d2a38; border-radius: 8px; padding: 6px; text-align: center; }
+.ocr figcaption { font-size: 11px; color: #9fb3c8; margin-bottom: 4px; }
 .ocr canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
 .ocr-res { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
 .ocr-res b { color: var(--ink); font-size: 14px; }
@@ -214,10 +256,10 @@ details.box { background: var(--soft); }
 /* 紀錄 */
 .tbl-wrap.dark { border-color: var(--line); max-height: 330px; overflow-y: auto; }
 .tbl-wrap.dark table { font-size: 13px; }
-.tbl-wrap.dark td, .tbl-wrap.dark th { border-color: #1c2735; padding: 6px 8px; }
+.tbl-wrap.dark td, .tbl-wrap.dark th { border-color: var(--tbl-line); padding: 6px 8px; }
 .tbl-wrap.dark tr.new td { animation: rowin 1.6s ease-out; }
 @keyframes rowin { 0% { background: rgba(57, 135, 229, 0.28); } 100% { background: transparent; } }
-.r-ok { color: #4cc94c; } .r-warn { color: var(--warn); } .r-bad { color: #ff7b7b; } .r-mute { color: var(--muted); }
+.r-ok { color: var(--r-ok); } .r-warn { color: var(--warn); } .r-bad { color: var(--r-bad); } .r-mute { color: var(--muted); }
 .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
 .syslog { background: #070b10; border: 1px solid #1d2a38; border-radius: 8px; padding: 8px 10px; height: 150px; overflow-y: auto; font-size: 12px; line-height: 1.6; color: #a9bfd4; }
 .syslog .t { color: #5f7690; }
@@ -225,7 +267,7 @@ details.box { background: var(--soft); }
 /* 圖表 */
 .chart { position: relative; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chart .tt { position: absolute; pointer-events: none; background: #e6edf5; color: #0b1016; border-radius: 8px; padding: 6px 9px; font-size: 12px; display: none;
+.chart .tt { position: absolute; pointer-events: none; background: var(--tip-bg); color: var(--tip-ink); border-radius: 8px; padding: 6px 9px; font-size: 12px; display: none;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); white-space: nowrap; z-index: 3; }
 .chart .tt b { font-size: 14px; }
 .chart .tt .key { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; border-radius: 1px; }
@@ -243,7 +285,8 @@ details.box { background: var(--soft); }
 .ed-svg .bay rect.b { fill: rgba(57, 135, 229, 0.16); stroke: #3987e5; }
 .ed-svg .bay.ev rect.b { fill: rgba(57, 135, 229, 0.32); }
 .ed-svg .bay.moto rect.b { fill: rgba(217, 89, 38, 0.18); stroke: #d95926; }
-.ed-svg .bay.sel rect.b { stroke: #e6edf5; }
+.ed-svg .bay.sel rect.b { stroke: var(--ink); }
+.ed-svg .bay text { fill: var(--ink); }
 .ed-svg .bay.lock rect.b { stroke-dasharray: 5 3; }
 .panel { position: relative; }
 .btn.ghost.on { border-color: var(--accent); background: var(--accent-soft); }
@@ -252,10 +295,12 @@ details.box { background: var(--soft); }
 /* v4：入口顯示屏（LED 牌風格）+ QR */
 .sign { display: flex; gap: 12px; align-items: stretch; background: #05080c; border: 2px solid #1d2a38; border-radius: 10px; padding: 12px 14px; }
 .sign .sg-l { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-.sign .sg-big { font-size: 30px; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.sign .sg-k { font-size: 11px; color: #9aa39d; letter-spacing: 1px; }
+.sign .sg-big { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 30px; font-weight: 800; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
 .sign.ok .sg-big { color: #3ee03e; text-shadow: 0 0 12px rgba(62, 224, 62, 0.35); }
 .sign.full .sg-big { color: #ff5a5a; text-shadow: 0 0 12px rgba(255, 90, 90, 0.35); }
 .sign .sg-sub { font-size: 15px; color: #ffd36a; font-weight: 600; }
+.sign .sg-prot { font-size: 14px; color: #e0b44a; font-weight: 600; }
 .sign .sg-ev { font-size: 13px; color: #cfe0f2; }
 .sign .sg-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .sign .sg-qr { width: 104px; flex: none; background: #fff; border-radius: 6px; padding: 4px; display: grid; place-items: center; color: #111; font-size: 11px; }
@@ -293,10 +338,10 @@ tr.who-row td { padding-top: 0; }
 /* v6：預約時間表 */
 .sch-k { grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 900px) { .sch-k { grid-template-columns: repeat(3, 1fr); } }
-.sch-wrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: #0e151d; padding: 6px 0; }
+.sch-wrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); padding: 6px 0; }
 .sch-svg { display: block; font-size: 11px; color: var(--muted); }
 .sch-svg .grid { stroke: var(--grid); }
-.sch-svg .row { stroke: rgba(255, 255, 255, 0.03); }
+.sch-svg .row { stroke: var(--row-line); }
 .sch-svg .ax, .sch-svg .lab { fill: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; }
 .sch-svg .lab.off { opacity: 0.4; }
 .sch-svg .now { stroke: var(--ink); stroke-width: 2; }
@@ -320,6 +365,43 @@ tr.who-row td { padding-top: 0; }
 .sch-key .k-bind::before { width: 2px; background: var(--ink); }
 .sch-key .k-conflict::before { border: 2px dashed var(--bad); }
 
+
+/* v6.2：即時記錄（可篩選）＋ 車輛經過 */
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.filters button { border: 1px solid var(--line); background: var(--soft); color: var(--ink); border-radius: 999px; padding: 3px 11px; font-size: 12.5px; cursor: pointer; }
+.filters button.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
+.filters button .n { opacity: 0.7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.evlist { display: grid; gap: 6px; max-height: 380px; overflow-y: auto; padding-right: 4px; }
+.ev { border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 2px 10px; background: var(--card); }
+.ev.click { cursor: pointer; }
+.ev.click:hover { border-color: var(--accent); }
+.ev .t { font-size: 12.5px; color: var(--muted); padding-top: 1px; font-variant-numeric: tabular-nums; }
+.ev .x { font-size: 13.5px; line-height: 1.5; min-width: 0; }
+.ev .tag { display: inline-block; font-size: 11.5px; font-weight: 700; border-radius: 5px; padding: 0 6px; margin-right: 6px; background: var(--soft); color: var(--muted); }
+.ev .src { font-size: 11.5px; color: var(--muted); margin-left: 4px; }
+.ev.c-book .tag { background: color-mix(in srgb, var(--s-book) 15%, transparent); color: var(--s-book); }
+.ev.c-queue .tag { background: color-mix(in srgb, var(--s-queue) 15%, transparent); color: var(--s-queue); }
+.ev.c-gate .tag { background: color-mix(in srgb, var(--s-walk) 15%, transparent); color: var(--s-walk); }
+.ev.c-money .tag { background: var(--ok-soft); color: var(--ok); }
+.ev.lv-warn { border-left: 4px solid var(--s-res); }
+.ev.lv-bad { border-left: 4px solid var(--bad); }
+.ev.lv-warn .tag::before { content: "▲ "; }
+.ev.lv-bad .tag::before { content: "✕ "; }
+.ev.new { animation: rowin 1.6s ease-out; }
+.ev.hl { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.story { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.story h3 { font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 4px; }
+.story .plate { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; background: #ffd400; color: #111; border-radius: 4px; padding: 0 6px; font-weight: 700; letter-spacing: 1px; }
+.story .meta { font-size: 12.5px; color: var(--muted); font-weight: 400; }
+.story .sp { flex: 1; }
+.story ol { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; max-height: 240px; overflow-y: auto; }
+.story li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.story li .t { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.story li.bad { color: var(--bad); }
+.story .sum { margin-top: 8px; font-size: 13px; color: var(--muted); }
+td.tk { cursor: pointer; }
+td.tk:hover b { text-decoration: underline; }
+#themebtn { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -328,6 +410,7 @@ tr.who-row td { padding-top: 0; }
     <div class="brand"><span class="logo">P</span>ParkSmart <small>停車場管理系統</small></div>
     <span class="sp"></span>
     <span class="who" id="who"></span>
+    <button class="btn ghost sm" id="themebtn" type="button" title="切換淺色／深色">🌙 深色</button>
     <button class="btn ghost sm" id="logout" hidden>登出</button>
     <a class="btn ghost sm" href="./">用家網站</a>
   </div>
@@ -349,6 +432,24 @@ const MAIN_URL = new URL('./', location.href).href;   // 用家網站
 const P = { sb: null, session: null };
 
 const $ = id => document.getElementById(id);
+// 淺色（預設）／深色：記喺呢部電腦
+const THEME_KEY = 'ps_cp_theme';
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+  const b = $('themebtn');
+  if (b) b.textContent = t === 'dark' ? '☀️ 淺色' : '🌙 深色';
+}
+applyTheme((() => { try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; } })());
+document.addEventListener('DOMContentLoaded', () => applyTheme(document.documentElement.dataset.theme));
+setTimeout(() => {
+  const b = $('themebtn');
+  if (b) b.onclick = () => {
+    const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* 冇得記都照轉 */ }
+    applyTheme(t);
+  };
+  applyTheme(document.documentElement.dataset.theme);
+}, 0);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = x => { const n = +x || 0; return n % 1 ? n.toFixed(1) : String(n); };
 const money = x => '$' + (+x || 0).toLocaleString('en-HK', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
@@ -699,12 +800,10 @@ async function renderConsole() {
       <label class="check small" title="預設只模擬冇預約嘅車同示範司機出閘，免得影響真司機"><input type="checkbox" id="simbooked" ${CP.sim.booked ? 'checked' : ''}> 模擬埋真司機預約車出閘</label></div>
     <div class="kstrip" id="kstrip"></div>
     <div class="cgrid">
-      <div class="col"><section class="panel"><div class="ph"><h2>車位平面圖</h2><div class="lvtabs" id="lvtabs"></div>
-        <div class="legend"><span><i style="border-color:#0ca30c;background:rgba(12,163,12,.14)"></i>空位</span><span><i style="border-color:#fab219;background:rgba(250,178,25,.18)"></i>已預留</span>
-          <span><i style="border-color:#d03b3b;background:rgba(208,59,59,.3)"></i>有車</span><span><i style="border-color:#5b6b7f;background:#1c2836"></i>停用</span></div></div>
-        <div class="fp-wrap" id="fp"><div class="loading">讀緊…</div></div><div class="fp-tip" id="fptip"></div><div class="bay-detail" id="baydet"></div></section>
+      <div class="col"><section class="panel"><div class="ph"><h2>車位平面圖</h2><div class="lvtabs" id="lvtabs"></div><span class="small" id="fpnote"></span></div>
+        <div class="fp-wrap" id="fp"><div class="loading">讀緊…</div></div><div class="fp-tip" id="fptip"></div><div class="legend" id="fplegend"></div><div class="bay-detail" id="baydet"></div></section>
         <section class="panel grow"><div class="ph"><h2>入口顯示屏．遙距排隊</h2><span class="small" id="qnote"></span></div><div id="sign"></div><div id="queue"></div></section></div>
-      <section class="panel"><div class="ph"><h2>閘口鏡頭．車牌辨識</h2><span class="small" id="camnote"></span></div>
+      <div class="col"><section class="panel"><div class="ph"><h2>閘口鏡頭．車牌辨識</h2><span class="small" id="camnote"></span></div>
         <div class="camwall" id="camwall"></div>
         <div class="ocr"><figure><figcaption>① 鏡頭斜拍車牌</figcaption><canvas id="ocr1" width="240" height="80"></canvas></figure>
           <figure><figcaption>② 透視校正（Perspective Warp）</figcaption><canvas id="ocr2" width="240" height="80"></canvas></figure>
@@ -716,6 +815,9 @@ async function renderConsole() {
           <label class="f">車種<select name="type"><option value="">按鏡頭</option><option value="regular">一般</option><option value="ev">⚡ 充電</option><option value="motorcycle">🏍️ 電單車</option></select></label>
           <button class="btn">模擬車輛到達</button></div>
           <p class="hint" style="margin:0">輸入司機 App 預約或者排隊用嘅車牌，就可以示範「認到預約 → 開閘 → 分配車位」。</p></form></section>
+      <section class="panel grow"><div class="ph"><h2>即時記錄</h2><span class="small" id="evnote">今日．最新喺最上</span></div>
+        <div class="filters" id="evf"></div><div class="evlist" id="evlist"><div class="loading">讀緊…</div></div>
+        <div class="story" id="story"></div></section></div>
     </div>
     <div class="cgrid2b">
       <section class="panel"><div class="ph"><h2>即時通行紀錄</h2><div class="btns"><span class="small">車牌只顯示頭尾</span><button class="btn ghost sm" id="readcsv">⬇️ CSV</button></div></div>
@@ -747,7 +849,7 @@ async function renderConsole() {
     e.target.plate.value = '';
   };
   syslog('連接 Supabase，開始監控');
-  CP.seenReads = null;
+  CP.seenReads = null; CP.seenEv = null; CP.story = null; renderStory();
   await refresh();
   CP.poll = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
   CP.clock = setInterval(() => { const c = $('clk'); if (c) c.textContent = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Hong_Kong', hour12: false }); }, 1000);
@@ -760,11 +862,13 @@ async function refresh() {
   if (CP.refreshing) { CP.refreshAgain = true; return; }
   CP.refreshing = true;
   try {
-    const L = await rpc('ps_cp_live', { p_location: CP.loc });
+    const [L, E] = await Promise.all([rpc('ps_cp_live', { p_location: CP.loc }),
+      rpc('ps_cp_events', { p_location: CP.loc, p_limit: 150 }).catch(e => ({ error: e.message }))]);
     if (CP.tab !== 'console' || !$('kstrip')) return;
-    CP.live = L;
+    CP.live = L; CP.events = E;
     $('ld').classList.remove('off'); $('ld').textContent = '監控中';
     renderKpis(L); renderLevels(L); renderFloor(L); renderReads(L); renderQueue(L); renderCharts(L); setupCams(L); renderDetail(); simCalled(L);
+    renderEvents(); if (CP.story) loadStory(CP.story.args, true);
   } catch (e) {
     const ld = $('ld'); if (ld) { ld.classList.add('off'); ld.textContent = '連線中斷'; }
     syslog('⚠️ 讀取失敗：' + e.message, 'r-bad');
@@ -803,27 +907,24 @@ function renderLevels(L) {
 }
 
 // ---------- 平面圖（SVG） ----------
-const SHAPE_STYLE = {
-  outline: 'fill="none" stroke="#33465c" stroke-width="3"', wall: 'fill="#33465c"', core: 'fill="#121b25" stroke="#2c3b4d" stroke-width="2"',
-  lift: 'fill="#17222e" stroke="#33465c"', room: 'fill="#111922" stroke="#2c3b4d" stroke-width="1.5"', stair: 'fill="url(#stairs)" stroke="#2c3b4d"',
-  ramp: 'fill="#0f1a24" stroke="#3987e5" stroke-dasharray="8 6" stroke-width="1.5"'
-};
+const SHAPE_CLS = { outline: 'sh-outline', wall: 'sh-wall', core: 'sh-core', lift: 'sh-lift', room: 'sh-room', stair: 'sh-stair', ramp: 'sh-ramp' };
 function shapesSvg(shapes) {
   return (shapes || []).map(s => {
     if (s.t === 'rect') {
-      const lab = s.label ? `<text x="${+s.x + +s.w / 2}" y="${+s.y + +s.h / 2}" fill="#7f93aa" font-size="${Math.max(9, Math.min(14, +s.w / 7))}" text-anchor="middle" dominant-baseline="middle">${esc(s.label)}</text>` : '';
-      return `<rect x="${+s.x}" y="${+s.y}" width="${+s.w}" height="${+s.h}" rx="2" ${SHAPE_STYLE[s.style] || SHAPE_STYLE.room}/>${lab}`;
+      const lab = s.label ? `<text class="fp-lbl" x="${+s.x + +s.w / 2}" y="${+s.y + +s.h / 2}" font-size="${Math.max(9, Math.min(14, +s.w / 7))}" text-anchor="middle" dominant-baseline="middle">${esc(s.label)}</text>` : '';
+      return `<rect class="${SHAPE_CLS[s.style] || SHAPE_CLS.room}" x="${+s.x}" y="${+s.y}" width="${+s.w}" height="${+s.h}" rx="2"/>${lab}`;
     }
-    if (s.t === 'path') return `<path d="${esc(s.d)}" fill="none" stroke="#4b5d73" stroke-width="2" stroke-dasharray="7 7"/>`;
-    if (s.t === 'text') return `<text x="${+s.x}" y="${+s.y}" fill="#8b9bb0" font-size="${+s.size || 12}" text-anchor="middle">${esc(s.label)}</text>`;
+    if (s.t === 'path') return `<path class="fp-path" d="${esc(s.d)}"/>`;
+    if (s.t === 'text') return `<text class="fp-lbl" x="${+s.x}" y="${+s.y}" font-size="${+s.size || 12}" text-anchor="middle">${esc(s.label)}</text>`;
     if (s.t === 'arrow') {
       const x = +s.x, y = +s.y, d = { right: [[-7, -7], [7, 0], [-7, 7]], left: [[7, -7], [-7, 0], [7, 7]], up: [[-7, 7], [0, -7], [7, 7]], down: [[-7, -7], [0, 7], [7, -7]] }[s.dir] || [];
-      return `<polygon points="${d.map(([a, b]) => `${x + a},${y + b}`).join(' ')}" fill="none" stroke="#6f839b" stroke-width="1.5"/>`;
+      return `<polygon class="fp-arrow" points="${d.map(([a, b]) => `${x + a},${y + b}`).join(' ')}"/>`;
     }
     return '';
   }).join('');
 }
-function bayLabel(b) {
+function bayLabel(b, prot) {
+  if (prot) return '護位';
   if (b.status === 'occupied') return b.plate || '有車';
   if (b.status === 'reserved') return b.source === 'queue' ? '排隊留位' : '預約';
   if (b.status === 'disabled') return '停用';
@@ -832,18 +933,47 @@ function bayLabel(b) {
 function baysSvg(bays, opts = {}) {
   return bays.map(b => {
     const x = +b.x, y = +b.y, w = +b.w, h = +b.h, fs = Math.max(7, Math.min(17, Math.min(w, h) * 0.3));
-    const sub = opts.editor ? ({ ev: '⚡', motorcycle: '🏍️' }[b.kind] || '') : bayLabel(b);
+    const isProt = !opts.editor && opts.prot?.has(b.id);
+    const sub = opts.editor ? ({ ev: '⚡', motorcycle: '🏍️' }[b.kind] || '') : bayLabel(b, isProt);
     const subFs = Math.max(6, Math.min(11, fs * 0.62));
     const showSub = sub && Math.min(w, h) >= 30;
-    const cls = opts.editor ? (b.kind === 'ev' ? 'free ev' : b.kind === 'motorcycle' ? 'free moto' : 'free') + (['occupied', 'reserved'].includes(b.status) ? ' lock' : '') : b.status;
+    const cls = opts.editor ? (b.kind === 'ev' ? 'free ev' : b.kind === 'motorcycle' ? 'free moto' : 'free') + (['occupied', 'reserved'].includes(b.status) ? ' lock' : '')
+      : b.status === 'occupied' ? `occ src-${b.source || 'walk_in'}` : b.status === 'reserved' ? 'res' : isProt ? 'prot' : b.status;
     return `<g class="bay ${cls}${CP.sel === b.id && !opts.editor ? ' sel' : ''}" data-bay="${b.id ?? b._k}">
       <rect class="b" x="${x + 1}" y="${y + 1}" width="${Math.max(1, w - 2)}" height="${Math.max(1, h - 2)}"/>
       <text class="code" x="${x + w / 2}" y="${y + h / 2 - (showSub ? subFs * 0.55 : 0)}" font-size="${fs}" text-anchor="middle" dominant-baseline="middle">${esc(b.code)}</text>
       ${showSub ? `<text class="sub" x="${x + w / 2}" y="${y + h / 2 + fs * 0.75}" font-size="${subFs}" text-anchor="middle" dominant-baseline="middle">${esc(sub)}</text>` : ''}</g>`;
   }).join('');
 }
-const SVG_DEFS = `<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#16202b"/><line x1="0" y1="0" x2="0" y2="8" stroke="#3a4a5e" stroke-width="3"/></pattern>
-  <pattern id="stairs" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#111922"/><line x1="0" y1="0" x2="10" y2="0" stroke="#2c3b4d" stroke-width="2"/></pattern></defs>`;
+const SVG_DEFS = `<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--inset)"/><line x1="0" y1="0" x2="0" y2="8" style="stroke:var(--s-off)" stroke-width="3" opacity="0.6"/></pattern>
+  <pattern id="stairs" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" style="fill:var(--fp-fill)"/><line x1="0" y1="0" x2="10" y2="0" style="stroke:var(--fp-line)" stroke-width="2"/></pattern>
+  <pattern id="hatch-res" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" style="fill:var(--card)"/><rect width="5" height="12" style="fill:var(--s-res)" opacity="0.45"/></pattern>
+  <pattern id="hatch-prot" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(135)"><rect width="12" height="12" style="fill:var(--card)"/><rect width="3" height="12" style="fill:var(--s-prot)" opacity="0.55"/></pattern></defs>`;
+// 護位：系統只係「計數」留幾多個空位畀就到嘅預約；平面圖按分配次序標喺頭幾個空位，方便睇
+function protSet(L) {
+  const set = new Set();
+  for (const k of ['regular', 'ev']) {
+    let n = L.location[k]?.protected || 0;
+    for (const b of L.bays) { if (n <= 0) break; if (b.kind === k && b.status === 'free') { set.add(b.id); n--; } }
+  }
+  return set;
+}
+function renderLegend(L, bays, prot) {
+  const el = $('fplegend');
+  if (!el) return;
+  const c = { B: 0, Q: 0, W: 0, R: 0, P: 0, F: 0, D: 0 };
+  const moto = bays.filter(b => b.kind === 'motorcycle').length;
+  bays.filter(b => b.kind !== 'motorcycle').forEach(b => {
+    if (b.status === 'occupied') c[b.source === 'booking' ? 'B' : b.source === 'queue' ? 'Q' : 'W']++;
+    else if (b.status === 'reserved') c.R++;
+    else if (b.status === 'disabled') c.D++;
+    else if (prot.has(b.id)) c.P++;
+    else c.F++;
+  });
+  const items = [['B', '泊緊（預約）'], ['Q', '泊緊（排隊）'], ['W', '泊緊（即場）'], ['R', '已預留'], ['P', '護位'], ['F', '空位']].concat(c.D ? [['D', '停用']] : []);
+  el.innerHTML = items.map(([k, t]) => `<span><i class="sw ${k}"></i>${t} <b>${c[k]}</b></span>`).join('')
+    + `<span class="lv">${L.levels.length > 1 ? '呢層．' : ''}汽車位（一般＋充電）${moto ? '；電單車位另計' : ''}</span>`;
+}
 async function bgHref(levelId) {
   if (!(levelId in CP.bg)) { CP.bg[levelId] = null; try { CP.bg[levelId] = await rpc('ps_cp_level_bg', { p_level: levelId }); } catch (e) { CP.bg[levelId] = null; } }
   return CP.bg[levelId];
@@ -864,26 +994,170 @@ async function renderFloor(L) {
   const bays = L.bays.filter(b => b.level_id === lv.id);
   const img = lv.has_bg ? await bgHref(lv.id) : null;
   if (CP.tab !== 'console' || !$('fp')) return;
+  const prot = protSet(L);
+  renderLegend(L, bays, prot);
+  const pn = L.location.regular?.protected || 0;
+  $('fpnote').textContent = pn ? `${pn} 個空位護咗畀 45 分鐘內就到嘅預約` : '';
   const changed = new Set(bays.filter(b => CP.prevBays[b.id] && CP.prevBays[b.id] !== b.status).map(b => b.id));
   L.bays.forEach(b => { CP.prevBays[b.id] = b.status; });
   fp.innerHTML = `<svg viewBox="0 0 ${lv.width} ${lv.height}" role="img" aria-label="${esc(lv.name)} 層車位平面圖">${SVG_DEFS}
     ${img ? `<image href="${esc(img)}" x="0" y="0" width="${lv.width}" height="${lv.height}" preserveAspectRatio="xMidYMid meet" opacity="0.5"/>` : ''}
-    ${shapesSvg(lv.shapes)}${baysSvg(bays)}</svg>`;
+    ${shapesSvg(lv.shapes)}${baysSvg(bays, { prot })}</svg>`;
   changed.forEach(id => fp.querySelector(`[data-bay="${id}"]`)?.classList.add('flash'));
   const tip = $('fptip');
   fp.querySelectorAll('.bay').forEach(g => {
     const b = bays.find(x => String(x.id) === g.dataset.bay);
     g.onpointermove = ev => {
       const r = $('fp').getBoundingClientRect(), pr = $('fp').parentElement.getBoundingClientRect();
-      tip.innerHTML = `<b>${esc(b.code)}</b>．${KIND[b.kind]}<br>${BAYST[b.status]}${b.source ? '．' + SRC[b.source] : ''}${b.plate && b.status !== 'free' ? '．' + esc(b.plate) : ''}
+      tip.innerHTML = prot.has(b.id) ? `<b>${esc(b.code)}</b>．${KIND[b.kind]}<br>護位：系統留住 ${pn} 個空位畀 45 分鐘內就到嘅預約<br><span style="opacity:.8">唔係固定呢個位；預約車到咗先分配</span>` : `<b>${esc(b.code)}</b>．${KIND[b.kind]}<br>${BAYST[b.status]}${b.source ? '．' + SRC[b.source] : ''}${b.plate && b.status !== 'free' ? '．' + esc(b.plate) : ''}
         ${b.status === 'occupied' && b.since ? `<br>泊咗 ${dur(minsSince(b.since))}${leaveText(b)}` : ''}${b.deadline ? `<br>${hhmm(b.deadline)} 前到` : ''}`;
       tip.style.display = 'block';
       tip.style.left = Math.min(ev.clientX - pr.left + 14, pr.width - 250) + 'px';
       tip.style.top = (ev.clientY - pr.top + 14) + 'px';
     };
     g.onpointerleave = () => { tip.style.display = 'none'; };
-    g.onclick = () => { CP.sel = b.id; fp.querySelectorAll('.bay').forEach(x => x.classList.toggle('sel', x === g)); renderDetail(); };
+    g.onclick = () => {
+      CP.sel = b.id; fp.querySelectorAll('.bay').forEach(x => x.classList.toggle('sel', x === g)); renderDetail();
+      if (['occupied', 'reserved'].includes(b.status)) loadStory({ p_bay: b.id });
+    };
   });
+}
+
+// ---------- 即時記錄（v6.2）：預約、閘口、排隊、收費／商戶、系統；可以篩選 ----------
+const EVF = [['all', '全部'], ['book', '預約'], ['gate', '閘口'], ['queue', '排隊'], ['money', '收費／商戶'], ['sys', '系統']];
+const at2 = t => { const d = new Date(t), today = new Date(Date.now()).toLocaleDateString('en-CA', { timeZone: 'Asia/Hong_Kong' });
+  return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Hong_Kong' }) === today ? hhmm(t) : `前一晚 ${hhmm(t)}`; };
+const pl = p => p ? `<b class="mono">${esc(p)}</b>` : '一架車';
+const until = (a, m) => a && m ? hhmm(Date.parse(a) + m * 60000) : '';
+function evInfo(e) {
+  const P = pl(e.plate), bay = e.bay ? ` <b>${esc(e.bay)}</b>` : '', fee = e.fee != null ? money(e.fee) : '';
+  if (e.kind === 'read') {
+    const r = e.result;
+    if (e.dir === 'entry') {
+      if (r === 'booking') return ['預約車入閘', `${P} 到閘口，認到預約，開閘 →${bay}`];
+      if (r === 'queue') return ['排隊車入閘', `${P} 叫咗號到咗，開閘 →${bay}`];
+      if (r === 'walk_in') return ['即場入閘', `${P} 冇預約直接駛入，分配${bay || ' 車位'}`];
+      if (r === 'full') return ['閘口唔開', `${P} 想入，但已經冇位（或者空位護咗畀就到嘅預約）→ 唔開閘`, 'warn'];
+      if (r === 'low_conf') return ['要人手確認', `${P} 車牌辨識信心 ${Math.round((e.conf || 0) * 100)}%，未夠自動開閘，等職員確認`, 'warn'];
+      if (r === 'already_in') return ['重複讀取', `${P} 已經喺場內，唔再計`];
+      if (r === 'manual_occupy') return ['人手標記', `${bay || '車位'} 人手標記有車`];
+    } else {
+      if (r === 'exit_booking') return ['出閘收費', `${P} 由${bay} 出閘${fee ? `，收 ${fee}` : ''}`];
+      if (r === 'exit_walk_in') return ['出閘', `${P} 由${bay} 出閘${fee ? `，收 ${fee}` : ''}`];
+      if (r === 'manual_clear') return ['人手清走', `${bay || '車位'} 人手清走（鏡頭漏咗出閘）`];
+    }
+    return [(RES[r] || [r])[0], `${P}${bay}`];
+  }
+  switch (e.kind) {
+    case 'book': return e.advance
+      ? ['將來預約', `${P} 預約 ${hhmm(e.eta)}–${until(e.eta, e.stay)}（講明泊 ${dur(e.stay || 0)}）。只係計數，到達前 15 分鐘先分配車位`]
+      : ['即時預約', `${P} 即時預約，留咗${bay || ' 車位'}，要 ${hhmm(e.hold_until)} 前到`];
+    case 'booking_bound': return ['分配車位', `到時間：${P} ${hhmm(e.eta)} 嘅預約分配咗${bay || ' 車位'}（已預留）`];
+    case 'booking_bumped': return ['預約冇位', `${P} ${hhmm(e.eta)} 嘅預約到時冇位分配 → 已取消，放返預授權`, 'bad'];
+    case 'no_show': return ['預約失約', `${P} 過咗寬限時間都未到 → 當失約${fee ? `，扣 ${fee}` : ''}`, 'bad'];
+    case 'cancel': return ['取消預約', `${P} 取消咗 ${hhmm(e.eta)} 嘅預約`];
+    case 'q_join_queue': return ['攞籌', `${P} 遙距排隊攞籌 <b>${esc(e.ticket_no)}</b>${e.p50 != null ? `，預計等 ${e.p50} 分鐘${e.lo != null ? `（${e.lo}–${e.hi}）` : ''}` : ''}`];
+    case 'q_queue_called': return ['叫號', `叫 <b>${esc(e.ticket_no)}</b>（${P}）：留咗${bay || ' 車位'}，要 ${hhmm(e.respond_by)} 前到`];
+    case 'q_no_show': return ['叫號唔到', `<b>${esc(e.ticket_no)}</b>（${P}）叫咗號冇到${fee ? ` → 扣 ${fee}` : ''}，叫下一位`, 'bad'];
+    case 'q_expired': return ['籌號過期', `<b>${esc(e.ticket_no)}</b> 排得太耐，籌號過期`, 'warn'];
+    case 'q_cancel': return ['取消排隊', `<b>${esc(e.ticket_no)}</b>（${P}）自己取消排隊`];
+    case 'slot_full': return ['時段滿', `有司機想預約${e.details?.start ? ` ${hhmm(e.details.start)} 開始嘅` : ''}時段，但嗰段時間預約名額已滿 → 叫佢揀第二個時段`, 'warn'];
+    case 'book_quota_full': return ['預約名額滿', '有司機想即時預約，但預約名額已滿（其餘車位留畀即場同排隊）', 'warn'];
+    case 'validate': return ['商戶蓋印', `${esc(e.merchant)}：${P} 消費 ${money(e.spend)} → ${e.free_min ? `免 ${dur(e.free_min)}` : '全免'}`];
+    case 'gate_entry': case 'gate_exit': return ['人手開閘', `職員人手${e.kind === 'gate_entry' ? '入閘' : '出閘'}（${esc((RES[e.details?.result] || [e.details?.result || ''])[0])}）`];
+    case 'set_quota': return ['設定', `預約上限改為 ${esc(e.details?.pct ?? '')}%`];
+    case 'set_lpr_conf': return ['設定', `自動開閘門檻改為 ${esc(e.details?.conf ?? e.details?.value ?? '')}`];
+    case 'bay_set': return ['人手改車位', `${bay} 人手設為「${esc(BAYST[e.status] || e.status || '')}」`];
+    case 'reveal_contact': return ['睇車主資料', `職員睇咗${bay} 嘅車主資料（已記審計）`];
+    default: return ['設定', esc({ set_spots: '改咗車位數', set_active: '改咗開放狀態', update_location: '改咗停車場資料', save_layout: '改咗平面圖',
+      save_cameras: '改咗閘口鏡頭', generate_layout: '自動生成平面圖', demo_history: '產生咗示範記錄' }[e.kind] || e.kind)];
+  }
+}
+const evRef = e => e.booking ? { p_booking: e.booking } : e.ticket ? { p_ticket: e.ticket } : e.read ? { p_read: e.read } : null;
+function renderEvents() {
+  const list = $('evlist'), bar = $('evf');
+  if (!list || !bar) return;
+  const E = CP.events;
+  if (!E || E.error) {
+    bar.innerHTML = '';
+    list.innerHTML = `<p class="small muted">${E?.error && /ps_cp_events|function|schema cache/i.test(E.error)
+      ? '未有即時記錄：數據庫未更新。請喺 Supabase → SQL Editor 重新行最新嘅 schema.sql（v6.2）。' : esc(E?.error || '讀緊…')}</p>`;
+    return;
+  }
+  CP.evf = CP.evf || 'all';
+  const cnt = k => k === 'all' ? E.length : E.filter(e => e.cat.split(' ').includes(k)).length;
+  bar.innerHTML = EVF.map(([k, t]) => `<button data-f="${k}" class="${CP.evf === k ? 'on' : ''}">${t}<span class="n">${cnt(k)}</span></button>`).join('');
+  bar.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { CP.evf = b.dataset.f; renderEvents(); });
+  const first = !CP.seenEv;
+  CP.seenEv = CP.seenEv || new Set();
+  const rows = E.filter(e => CP.evf === 'all' || e.cat.split(' ').includes(CP.evf)).map(e => {
+    const [tag, text, lvl] = evInfo(e), ref = evRef(e), isNew = !first && !CP.seenEv.has(e.id);
+    CP.seenEv.add(e.id);
+    const c = e.cat.split(' ')[0], hl = CP.story && ref && JSON.stringify(ref) === JSON.stringify(CP.story.args);
+    return `<div class="ev c-${c}${lvl ? ' lv-' + lvl : ''}${ref ? ' click' : ''}${isNew ? ' new' : ''}${hl ? ' hl' : ''}" data-ev="${esc(e.id)}"><span class="t">${at2(e.at)}</span>
+      <div class="x"><span class="tag">${esc(tag)}</span>${text}${e.src && SRCR[e.src] ? `<span class="src">${SRCR[e.src]}</span>` : ''}</div></div>`;
+  }).join('');
+  const keep = list.scrollTop;
+  list.innerHTML = rows || '<p class="small muted">今日未有呢類記錄。</p>';
+  list.scrollTop = keep;
+  list.querySelectorAll('.ev.click').forEach(div => div.onclick = () => {
+    const e = E.find(x => x.id === div.dataset.ev), ref = e && evRef(e);
+    if (ref) loadStory(ref);
+  });
+}
+// ---------- 車輛經過（v6.2）：撳車位、籌號或者記錄，睇呢架車今日由預約到出閘每一步 ----------
+const PLAN = { advance: '將來時段預約', now: '即時預約', queue: '遙距排隊', walk_in: '冇預約（即場）' };
+function stepText(s) {
+  const bay = s.bay ? ` <b>${esc(s.bay)}</b>` : '', fee = s.fee != null ? money(s.fee) : '';
+  switch (s.kind) {
+    case 'book': return s.advance ? `預約 ${hhmm(s.eta)}–${until(s.eta, s.stay)}（講明泊 ${dur(s.stay || 0)}）；只係計數，未指定車位` : `即時預約，預計 ${hhmm(s.eta)} 到，即刻留位`;
+    case 'booking_bound': return `到達前 15 分鐘：分配${bay || ' 車位'}（已預留），要 ${hhmm(s.hold_until)} 前到`;
+    case 'booking_bumped': return '到時冇位可以分配 → 預約取消，放返預授權';
+    case 'no_show': return `過咗寬限時間都未到 → 當失約${fee ? `，扣 ${fee}` : ''}`;
+    case 'cancel': return '司機取消預約';
+    case 'q_join_queue': return `遙距排隊攞籌 <b>${esc(s.ticket_no)}</b>${s.p50 != null ? `，預計等 ${s.p50} 分鐘${s.lo != null ? `（${s.lo}–${s.hi}）` : ''}` : ''}`;
+    case 'q_queue_called': return `叫號${s.waited != null ? `（等咗 ${s.waited} 分鐘）` : ''}，要 ${hhmm(s.respond_by)} 前到`;
+    case 'q_no_show': return `叫咗號冇到${fee ? ` → 扣 ${fee}` : ''}`;
+    case 'q_expired': return '籌號過期';
+    case 'q_cancel': return '自己取消排隊';
+    case 'validate': return `${esc(s.merchant)} 蓋印：消費 ${money(s.spend)} → ${s.free_min ? `免 ${dur(s.free_min)}` : '全免'}`;
+    case 'read': {
+      const r = s.result;
+      if (r === 'full') return '到閘口：冇位（或者空位護咗畀預約）→ 唔開閘';
+      if (r === 'low_conf') return `到閘口：車牌信心 ${Math.round((s.conf || 0) * 100)}%，等職員確認`;
+      if (s.dir === 'entry') return `入閘（${{ booking: '認到預約', queue: '排隊籌號', walk_in: '冇預約' }[r] || esc((RES[r] || [r])[0])}）→${bay || ' 車位'}`;
+      return `出閘${bay ? `（${esc(s.bay)}）` : ''}${fee ? `，收 ${fee}` : ''}`;
+    }
+    default: return esc(s.kind);
+  }
+}
+async function loadStory(args, quiet) {
+  const el = $('story');
+  if (!el) return;
+  const key = JSON.stringify(args);
+  if (!quiet) { CP.story = { args, data: null }; el.innerHTML = '<div class="loading small">讀緊經過…</div>'; renderEvents(); }
+  try {
+    const d = await rpc('ps_cp_story', { p_location: CP.loc, ...args });
+    if (!CP.story || JSON.stringify(CP.story.args) !== key) return;
+    CP.story.data = d; renderStory();
+  } catch (e) {
+    if (!quiet) el.innerHTML = `<p class="small muted">${/ps_cp_story|function|schema cache/i.test(e.message) ? '數據庫未更新：請喺 Supabase 重新行最新嘅 schema.sql（v6.2）。' : esc(e.message)}</p>`;
+  }
+}
+function renderStory() {
+  const el = $('story'), d = CP.story?.data;
+  if (!el) return;
+  if (!d) { el.innerHTML = '<p class="small muted">撳平面圖上有車或者已預留嘅車位、隊伍入面嘅籌號、或者上面一條記錄，就會見到嗰架車今日由預約到出閘嘅經過。</p>'; return; }
+  const b = d.booking, t = d.ticket, s = d.session;
+  const meta = [b?.stay || s?.stay ? `講明泊 ${dur(b?.stay || s?.stay)}` : '', t ? `籌號 ${esc(t.ticket_no)}` : '', d.bay ? `而家：${esc(d.bay)}` : ''].filter(Boolean).join('．');
+  const steps = d.steps.map(x => `<li class="${['booking_bumped', 'no_show', 'q_no_show'].includes(x.kind) || x.result === 'full' ? 'bad' : ''}"><span class="t">${at2(x.at)}</span><span>${stepText(x)}</span></li>`).join('');
+  const sum = s ? (s.exit_at ? `泊咗 ${dur(Math.round((Date.parse(s.exit_at) - Date.parse(s.entry_at)) / 60000))}．收 ${money(s.fee)}${+s.discount ? `（減咗 ${money(s.discount)}）` : ''}`
+    : `${hhmm(s.entry_at)} 入閘，泊咗 ${dur(minsSince(s.entry_at))}${s.free_min ? `．商戶優惠免 ${dur(s.free_min)}` : ''}${s.free_all ? '．全免' : ''}`) : '';
+  el.innerHTML = `<h3><span class="plate">${esc(d.plate || '—')}</span>${esc(PLAN[d.plan] || '')}<span class="meta">${meta}</span><span class="sp"></span>
+      <button class="btn ghost sm" data-close>收埋</button></h3>
+    <ol>${steps || '<li><span class="t"></span><span class="muted">今日未有記錄</span></li>'}</ol>${sum ? `<div class="sum">${sum}</div>` : ''}
+    <p class="small muted" style="margin:6px 0 0">只顯示車牌頭尾；要睇完整車牌同車主資料，撳車位再撳「👁 顯示」（會記審計）。</p>`;
+  el.querySelector('[data-close]').onclick = () => { CP.story = null; renderStory(); renderEvents(); };
 }
 
 // 顯示完整車牌同車主資料：每次都寫審計紀錄；60 秒後自動收埋（避免一直留喺螢幕）
@@ -980,15 +1254,16 @@ const queueUrl = () => new URL(`./?q=${CP.loc}`, MAIN_URL).href;
 const gateUrl = cam => new URL(`gate.html?loc=${CP.loc}&cam=${cam}`, MAIN_URL).href;
 const waitText = w => !w ? '' : w.lo != null ? `約 ${w.p50} 分鐘（${w.lo}–${w.hi}）` : `約 ${w.p50} 分鐘`;
 function renderSign(L) {
-  const r = L.location.regular, ev = L.location.ev, full = r.free <= 0, w = r.wait_next;
+  const r = L.location.regular, ev = L.location.ev, full = r.free <= 0, w = r.wait_next, pr = r.protected || 0;
   const sub = full ? `排隊預計 ${waitText(w) || '—'}` : r.bookable < r.free ? `可預約 ${r.bookable}．即場 ${r.free - r.bookable}` : '歡迎駛入';
+  const protLine = pr > 0 ? `${pr} 個空位留畀預約` : '';
   const evLine = ev ? `⚡ 充電：${ev.free > 0 ? `空位 ${ev.free}` : `已滿${ev.wait_next ? '．' + waitText(ev.wait_next) : ''}`}` : '';
-  const sig = [full, r.free, sub, evLine, CP.loc].join('|');
+  const sig = [full, r.free, sub, evLine, protLine, CP.loc].join('|');
   const el = $('sign');
   if (!el || el.dataset.sig === sig) return;
   el.dataset.sig = sig;
   el.innerHTML = `<div class="sign ${full ? 'full' : 'ok'}" role="status" aria-label="入口顯示屏"><div class="sg-l">
-      <div class="sg-big">${full ? '已滿 FULL' : `空位 ${r.free}`}</div><div class="sg-sub">${esc(sub)}</div>
+      <div class="sg-k">入口顯示牌</div><div class="sg-big">${full ? 'FULL 滿' : `空位 ${r.free}`}</div>${protLine ? `<div class="sg-prot">${esc(protLine)}</div>` : ''}<div class="sg-sub">${esc(sub)}</div>
       ${evLine ? `<div class="sg-ev">${esc(evLine)}</div>` : ''}<div class="sg-hint">${full ? '掃 QR 遙距排隊，唔使喺度等' : '掃 QR 預約或者睇空位'}</div></div>
       <div class="sg-qr" id="signqr" aria-label="遙距排隊 QR code"></div></div>
     <div class="btns" style="margin:6px 0 10px"><button class="btn ghost sm" id="signprint">🖨️ 列印入口 QR 牌</button>
@@ -1020,11 +1295,12 @@ function renderQueue(L) {
   const t = L.tickets;
   $('qnote').textContent = t.length ? `${t.filter(x => x.status === 'waiting').length} 人等緊` : '';
   $('queue').innerHTML = t.length ? `<div class="tbl-wrap dark"><table><thead><tr><th>籌號</th><th>車牌</th><th>狀態</th><th>預計等</th><th class="num">預計泊</th><th></th></tr></thead><tbody>
-    ${t.map(x => `<tr><td><b>${esc(x.ticket_no)}</b><div class="small muted">${x.space_type === 'ev' ? '⚡ 充電' : '一般'}．${hhmm(x.joined_at)} 攞籌（等咗 ${minsSince(x.joined_at)} 分鐘）</div></td><td class="mono">${esc(x.plate)}</td>
+    ${t.map(x => `<tr><td class="tk" data-story-t="${x.id}" title="睇呢個籌號嘅經過"><b>${esc(x.ticket_no)}</b><div class="small muted">${x.space_type === 'ev' ? '⚡ 充電' : '一般'}．${hhmm(x.joined_at)} 攞籌（等咗 ${minsSince(x.joined_at)} 分鐘）</div></td><td class="mono">${esc(x.plate)}</td>
       <td>${x.status === 'called' ? `<span class="pill called">已叫號</span><div class="small muted">${hhmm(x.respond_by)} 前到</div>` : `<span class="pill waiting">第 ${x.position} 位</span>`}</td>
       <td class="small">${x.wait ? esc(waitText(x.wait)) : x.status === 'called' ? '有位留咗' : '—'}</td><td class="num small">${x.expected_min ? dur(x.expected_min) : '—'}</td><td><button class="btn ghost sm" data-tk="${x.id}" title="顯示完整車牌同車主資料">👁</button></td></tr>
       ${whoOf('t' + x.id) ? `<tr class="who-row"><td colspan="6">${whoOf('t' + x.id)}</td></tr>` : ''}`).join('')}
     </tbody></table></div>` : '<p class="small muted">冇人排隊。滿咗嘅時候，司機掃入口 QR 或者喺 App 攞籌，唔使喺街上等；有車出閘會自動叫號同留位。</p>';
+  $('queue').querySelectorAll('[data-story-t]').forEach(td => td.onclick = () => loadStory({ p_ticket: +td.dataset.storyT }));
   $('queue').querySelectorAll('[data-tk]').forEach(btn => btn.onclick = () => busy(btn, () => reveal('t' + btn.dataset.tk, { p_ticket: +btn.dataset.tk }, () => CP.live && renderQueue(CP.live))));
 }
 
