@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-X04xhbeRO4URsyImmYwtplm/XQEQgRDMuY5pH5ek5io=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-TaYjmLPF4JGo/e8CUyb/CWhCbBWDs03YgMxeiECfn9I=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 平台管理員後台</title>
@@ -65,6 +65,7 @@ th { background: var(--soft); font-size: 12px; color: var(--muted); font-weight:
 tr:last-child td { border-bottom: none; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .empty { color: var(--muted); padding: 14px; text-align: center; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
 
 /* 標籤 */
 .pill { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
@@ -170,6 +171,7 @@ const PS_ERR = {
   'PS:DEMO_AUTH': '數據庫唔俾開示範帳戶（auth.users 權限）。可以喺 Supabase → Authentication → Users 手動加幾個帳戶代替',
   'PS:NO_DEMO': '未有得閒嘅示範司機', 'PS:DUP_RECEIPT': '呢張單已經蓋過印', 'PS:SPEND_LOW': '消費未夠優惠門檻', 'PS:NOT_PARKED': '你而家冇泊緊車（要有預約或者排隊入場）',
   'PS:BAD_SLOT': '時段要喺 30 分鐘後至 7 日內',
+  'PS:PERIOD_OPEN': '呢個月仲未完，下個月先可以出月結單', 'PS:ALREADY_PAID': '呢張月結單已經記低咗付款',
   'PS:NEED_STAY': '請揀預計泊幾耐', 'PS:DUP_CODE': '車位編號重複', 'PS:BAD_IMAGE': '背景圖唔啱：只接受 PNG／JPG／WebP，最大約 1 MB'
 };
 const PS_AUTH_ERR = [
@@ -386,12 +388,13 @@ function applyFormHtml(title, intro, fields, note) {
 // 審計紀錄：常見動作用中文顯示（其他照原名）
 const ACT_NAME = { reveal_contact: '👁 查看車主資料', set_lpr_conf: '改自動開閘門檻', set_quota: '改預約上限', consent: '同意私隱政策',
   demo_drivers: '🧪 產生示範司機', demo_clear: '🧪 刪除示範司機', sim_driver: '🧪 模擬司機', validate: '🛍️ 商戶蓋印', save_offer: '🛍️ 改泊車優惠',
-  booking_bound: '🗓️ 將來預約分配車位', booking_bumped: '🗓️ 將來預約取消（場滿）', val_fail: '🛍️ 蓋印失敗' };
+  booking_bound: '🗓️ 將來預約分配車位', booking_bumped: '🗓️ 將來預約取消（場滿）', val_fail: '🛍️ 蓋印失敗',
+  settle_issue: '💰 出月結單', settle_paid: '💰 記低月結已付款' };
 // =====================================================================
 // 平台管理員後台（只限 ParkSmart 平台管理員）
 // 審批營運商、商戶、新停車場；睇全平台數字；設定角色；審計記錄
 // =====================================================================
-const AD = { me: null, a: null, tab: 'review' };
+const AD = { me: null, a: null, tab: 'review', stlPeriod: null };
 const AUTH_OPTS = {
   title: '平台管理員後台', intro: 'ParkSmart 平台管理員專用：審批停車場營運商、商戶同新停車場。',
   onReady: () => adLoad(), onSignedOut: () => renderTabs()
@@ -421,12 +424,12 @@ function renderTabs() {
   const el = $('tabs');
   if (!AD.a || !AD.me?.is_admin) { el.innerHTML = ''; return; }
   const n = pendingCount(AD.a);
-  el.innerHTML = [['review', '📋 審批'], ['parks', '🅿️ 停車場'], ['people', '👤 角色同審計']]
+  el.innerHTML = [['review', '📋 審批'], ['parks', '🅿️ 停車場'], ['settle', '💰 月結'], ['people', '👤 角色同審計']]
     .map(([k, t]) => `<button data-t="${k}" class="${k === AD.tab ? 'on' : ''}">${t}${k === 'review' && n ? `<span class="badge">${n}</span>` : ''}</button>`).join('')
     + '<a class="btn ghost sm" href="carpark.html" style="margin:6px 0 6px auto">🖥️ 停車場管理系統</a>';
   el.querySelectorAll('button').forEach(b => b.onclick = () => { AD.tab = b.dataset.t; renderTabs(); renderTab(); });
 }
-function renderTab() { ({ review: renderReview, parks: renderParks, people: renderPeople })[AD.tab](); }
+function renderTab() { ({ review: renderReview, parks: renderParks, settle: renderSettle, people: renderPeople })[AD.tab](); }
 async function reload() { try { AD.a = await rpc('ps_admin_queue'); } catch (e) { toast('⚠️ ' + e.message, 4000); } renderTabs(); renderTab(); }
 
 function kpis() {
@@ -499,6 +502,73 @@ function renderParks() {
   app.querySelectorAll('[data-lact]').forEach(b => b.onclick = () => busy(b, async () => {
     try { await rpc('ps_admin_set_active', { p_location: +b.dataset.lact, p_active: b.dataset.on === '1' }); await reload(); } catch (err) { toast('⚠️ ' + err.message, 4000); }
   }));
+}
+
+
+// ---------- v6.3 商戶代付月結：共用 ----------
+const ymKey = p => String(p || '').slice(0, 10);
+const ymLabel = p => { const [y, m] = ymKey(p).split('-'); return `${y} 年 ${+m} 月`; };
+const STL_ST = { open: ['進行中（月尾截數）', ''], pending: ['待出單', 'warn'], issued: ['已出單．未付款', 'warn'], paid: ['已付款', 'ok'] };
+const stlPill = s => { const [t, c] = STL_ST[s?.status] || ['—', '']; return `<span class="pill ${c}">${t}</span>`; };
+const stlNo = (pre, s, p) => s?.id ? `${pre}-${ymKey(p).slice(0, 7).replace('-', '')}-${String(s.id).padStart(4, '0')}` : '—';
+const durTxt = m => m == null ? '—' : m < 60 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}`;
+const stlFree = i => i.kind === 'coupon' ? '優惠券' : i.free_min == null ? '全免' : durTxt(i.free_min);
+const stlMonths = S => [...new Set([ymKey(S.this_month), ymKey(S.period), ...(S.months || []).map(m => ymKey(m.period))])].sort().reverse();
+const stlOld = e => /settlement|function|schema cache/i.test(String(e || ''));
+
+// 平台：每月向商戶收（客人免費／減價泊車嘅錢），再俾返停車場營運商
+async function renderSettle() {
+  const app = $('app');
+  if (!app.querySelector('[data-stladm]')) app.innerHTML = '<div class="card" data-stladm><p class="small muted">讀緊…</p></div>';
+  let S;
+  try { S = await rpc('ps_admin_settlement', { p_period: AD.stlPeriod }); }
+  catch (e) { app.innerHTML = `<div class="card"><h2>💰 月結</h2><p class="small muted">${stlOld(e.message) ? '數據庫未更新：請喺 Supabase → SQL Editor 重新行最新嘅 schema.sql（v6.3）。' : esc(e.message)}</p></div>`; return; }
+  if (AD.tab !== 'settle') return;
+  const per = ymKey(S.period);
+  const own = (+S.carpark_total || 0) - (+S.merchant_total || 0);
+  const unissued = S.merchants.concat(S.carparks).filter(x => !x.statement.id).length;
+  const rowAct = (x, label) => x.statement.status === 'issued'
+    ? `<div class="btns" style="flex-wrap:nowrap"><input class="inp" data-ref="${x.statement.id}" maxlength="80" placeholder="轉數參考號碼" style="width:150px;padding:5px 8px;font-size:13px"><button class="btn ghost sm" data-paid="${x.statement.id}">${label}</button></div>`
+    : x.statement.status === 'paid' ? `<span class="small muted">${dmy(x.statement.paid_at)}${x.statement.paid_ref ? '．' + esc(x.statement.paid_ref) : ''}</span>` : '';
+  app.innerHTML = `<div class="card" data-stladm><h2>💰 商戶代付月結</h2>
+      <p class="small muted" style="margin-top:0">客人喺商戶消費滿額免費泊車（或者用商戶優惠券），停車場照放車。ParkSmart 每月向商戶收返呢筆錢，再俾返停車場營運商；平台自己出嘅優惠由平台承擔。每宗喺出閘時自動記低。</p>
+      <div class="btns" style="align-items:center;margin-bottom:12px">
+        <select class="inp" data-stlp style="width:auto;padding:6px 10px">${stlMonths(S).map(p => `<option value="${p}" ${p === per ? 'selected' : ''}>${ymLabel(p)}${p === ymKey(S.this_month) ? '（進行中）' : ''}</option>`).join('')}</select>
+        <button class="btn sm" data-issue ${S.can_issue && unissued ? '' : 'disabled'}>📤 出 ${ymLabel(per)} 月結單</button>
+        <span class="small muted">${!S.can_issue ? '呢個月仲未完，下個月先出得單。' : unissued ? `有 ${unissued} 張未出。` : S.merchants.length + S.carparks.length ? '全部已出單。' : ''}</span>
+        <span style="flex:1"></span><button class="btn ghost sm" data-stlcsv ${S.merchants.length + S.carparks.length ? '' : 'disabled'}>⬇️ 下載 CSV</button></div>
+      <div class="kpis four">
+        <div class="kpi ok"><div class="k">商戶要俾平台</div><div class="v">${money(S.merchant_total)}</div></div>
+        <div class="kpi warn"><div class="k">平台要俾停車場</div><div class="v">${money(S.carpark_total)}</div></div>
+        <div class="kpi"><div class="k">平台自己承擔（優惠）</div><div class="v">${money(own)}</div></div>
+        <div class="kpi"><div class="k">宗數</div><div class="v">${(S.months.find(m => ymKey(m.period) === per) || {}).count || 0}</div></div></div></div>
+    <div class="card"><h2>🛍️ 應收：商戶（${S.merchants.length}）</h2><div class="tbl-wrap"><table><thead><tr><th>商戶</th><th class="num">宗數</th><th class="num">金額</th><th>編號</th><th>狀態</th><th></th></tr></thead><tbody>
+      ${S.merchants.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${x.count}</td><td class="num"><b>${money(x.statement.total ?? x.total)}</b></td><td class="mono small">${stlNo('M', x.statement, per)}</td>
+        <td>${stlPill(x.statement)}</td><td>${rowAct(x, '已收款')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">呢個月冇</td></tr>'}
+    </tbody></table></div></div>
+    <div class="card"><h2>🅿️ 應付：停車場營運商（${S.carparks.length}）</h2><div class="tbl-wrap"><table><thead><tr><th>營運商</th><th>停車場</th><th class="num">宗數</th><th class="num">金額</th><th>編號</th><th>狀態</th><th></th></tr></thead><tbody>
+      ${S.carparks.map(x => `<tr><td>${esc(x.name)}</td><td class="small">${(x.locations || []).map(esc).join('、')}</td><td class="num">${x.count}</td><td class="num"><b>${money(x.statement.total ?? x.total)}</b></td>
+        <td class="mono small">${stlNo('C', x.statement, per)}</td><td>${stlPill(x.statement)}</td><td>${rowAct(x, '已付款')}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">呢個月冇</td></tr>'}
+    </tbody></table></div>
+    <p class="small muted">「已收款／已付款」只係記錄（例如銀行轉數之後填參考號碼），系統唔會自己過數。每次出單同記低付款都有審計記錄。</p></div>`;
+  const sel = app.querySelector('[data-stlp]');
+  sel.onchange = () => { AD.stlPeriod = sel.value; sel.disabled = true; renderSettle(); };
+  app.querySelector('[data-issue]').onclick = e => busy(e.currentTarget, async () => {
+    try { const r = await rpc('ps_admin_settle_issue', { p_period: per }); toast(`📤 出咗 ${r.merchants} 張商戶單、${r.carparks} 張停車場單`); AD.stlPeriod = per; await renderSettle(); }
+    catch (err) { toast('⚠️ ' + err.message, 4000); }
+  });
+  app.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => busy(b, async () => {
+    const ref = app.querySelector(`[data-ref="${b.dataset.paid}"]`)?.value || '';
+    try { await rpc('ps_admin_settle_paid', { p_statement: +b.dataset.paid, p_ref: ref }); toast('✅ 已記低'); await renderSettle(); }
+    catch (err) { toast('⚠️ ' + err.message, 4000); }
+  }));
+  app.querySelector('[data-stlcsv]').onclick = () => {
+    const head = ['月份', '類別', '名稱', '編號', '宗數', '金額', '狀態', '出單日期', '付款日期', '參考號碼'];
+    const row = (x, kind, pre) => [per.slice(0, 7), kind, x.name, stlNo(pre, x.statement, per), x.count, x.statement.total ?? x.total, (STL_ST[x.statement.status] || [''])[0],
+      x.statement.issued_at ? dmy(x.statement.issued_at) : '', x.statement.paid_at ? dmy(x.statement.paid_at) : '', x.statement.paid_ref || ''];
+    const rows = S.merchants.map(x => row(x, '商戶要俾平台', 'M')).concat(S.carparks.map(x => row(x, '平台要俾停車場', 'C')));
+    download(`parksmart-settlement-${per.slice(0, 7)}.csv`, [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\n'));
+  };
 }
 
 function renderPeople() {
