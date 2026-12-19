@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-QEWGFEnam9cq7b1jgXm3mDKPCXG9WsO02aF0pAf64Ig=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-QWQAJ/8AJFwE+556/oGfDwx2NL8iDl6Tm5mSaUhp92g=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 停車場管理系統</title>
@@ -2210,7 +2210,7 @@ async function renderReport() {
     <div class="panel"><div class="tbl-wrap dark" style="max-height:none"><table><thead><tr>${cols.map(([k, t]) => `<th class="${k === 'day' ? '' : 'num'}">${t}</th>`).join('')}</tr></thead><tbody>
       ${days.map(d => `<tr>${cols.map(([k]) => `<td class="${k === 'day' ? '' : 'num'}">${k === 'day' ? esc(d.day) : d[k] === null ? '—' : isMoney(k) ? money(d[k]) : esc(d[k])}</td>`).join('')}</tr>`).join('')}
     </tbody></table></div></div>
-    <div class="panel" data-stl style="margin-top:14px"><p class="small muted">讀緊商戶代付月結…</p></div>`;
+    <div class="panel" data-stl style="margin-top:14px"><p class="small muted">讀緊平台月結…</p></div>`;
   bindLocSelect(app, renderReport);
   app.querySelector('[data-days]').onchange = e => { CP.days = +e.target.value; renderReport(); };
   app.querySelector('[data-csv]').onclick = () => download(`parksmart-report-${CP.loc}.csv`, [cols.map(c => c[1]).join(',')].concat(r.days.map(d => cols.map(([k]) => csvCell(d[k] ?? '')).join(','))).join('\n'));
@@ -2226,45 +2226,47 @@ const durTxt = m => m == null ? '—' : m < 60 ? `${m} 分鐘` : `${Math.floor(m
 const stlFree = i => i.kind === 'coupon' ? '優惠券' : i.free_min == null ? '全免' : durTxt(i.free_min);
 const stlMonths = S => [...new Set([ymKey(S.this_month), ymKey(S.period), ...(S.months || []).map(m => ymKey(m.period))])].sort().reverse();
 const stlOld = e => /settlement|function|schema cache/i.test(String(e || ''));
+const STL_KIND = { app_fee: 'App 代收', validation: '商戶蓋印', coupon: '優惠券' };
 
-// 商戶代付月結：客人用商戶優惠免費／減價出閘，停車場照放車；少收咗嘅錢由平台每月俾返（平台再向商戶收）
+// 平台月結：(1) 預約／排隊司機經 App 俾嘅泊車費（平台代收）；(2) 客人用商戶優惠免費／減價出閘，停車場照放車，少收咗嘅錢由平台墊支（平台再向商戶收）。每月一齊俾返停車場
 async function renderCpStl() {
   const el = document.querySelector('[data-stl]');
   if (!el) return;
   const loc = CP.loc;
   let S;
   try { S = await rpc('ps_cp_settlement', { p_location: loc, p_period: CP.stlPeriod }); }
-  catch (e) { el.innerHTML = `<div class="ph"><h2>🤝 商戶代付月結</h2></div><p class="small muted">${stlOld(e.message) ? '數據庫未更新：請喺 Supabase → SQL Editor 重新行最新嘅 schema.sql（v6.3）。' : esc(e.message)}</p>`; return; }
+  catch (e) { el.innerHTML = `<div class="ph"><h2>🤝 平台月結</h2></div><p class="small muted">${stlOld(e.message) ? '數據庫未更新：請喺 Supabase → SQL Editor 重新行最新嘅 schema.sql（v6.3）。' : esc(e.message)}</p>`; return; }
   if (!el.isConnected || CP.loc !== loc) return;
   const per = ymKey(S.period), mon = (S.months || []).find(m => ymKey(m.period) === per);
   const st = mon?.statement || { status: per >= ymKey(S.this_month) ? 'open' : 'pending' };
-  const tot = S.items.reduce((a, i) => a + (+i.amount || 0), 0);
-  const note = st.status === 'paid' ? `✅ ParkSmart ${dmy(st.paid_at)} 已付款${st.paid_ref ? `（參考：${esc(st.paid_ref)}）` : ''}。`
+  const tot = S.items.reduce((a, i) => a + (+i.amount || 0), 0), T = S.totals || {};
+  const note = st.status === 'paid' ? `✅ ParkSmart ${dmy(st.paid_at)} 已付款（編號 <b class="mono">${stlNo('C', st, per)}</b>）${st.paid_ref ? `（參考：${esc(st.paid_ref)}）` : ''}。`
     : st.status === 'issued' ? `📤 ${dmy(st.issued_at)} 已出單（編號 <b class="mono">${stlNo('C', st, per)}</b>），等 ParkSmart 付款。`
-    : st.status === 'open' ? '今個月仲未完：每架用商戶優惠出閘嘅車都會自動記低。下個月初 ParkSmart 出月結單。'
+    : st.status === 'open' ? '今個月仲未完：每架經 App 俾錢或者用商戶優惠出閘嘅車都會自動記低。下個月初 ParkSmart 出月結單。'
     : '呢個月已經完咗，等 ParkSmart 出月結單。';
   const multi = st.id && Math.abs((+st.total || 0) - tot) > 0.001;
-  el.innerHTML = `<div class="ph"><h2>🤝 商戶代付月結：ParkSmart 要俾你幾多</h2>
+  el.innerHTML = `<div class="ph"><h2>🤝 平台月結：ParkSmart 要俾你幾多</h2>
       <div class="btns" style="align-items:center"><select class="inp" data-stlp style="width:auto;padding:6px 10px">${stlMonths(S).map(p => `<option value="${p}" ${p === per ? 'selected' : ''}>${ymLabel(p)}</option>`).join('')}</select>
         ${stlPill(st)}<button class="btn ghost sm" data-stlcsv ${S.items.length ? '' : 'disabled'}>⬇️ 下載 CSV</button></div></div>
-    <div class="kstrip" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px">
-      <div class="kt"><div class="k">用商戶優惠出閘</div><div class="v">${S.items.length}<small> 次</small></div></div>
-      <div class="kt"><div class="k">ParkSmart 要俾你（呢個停車場）</div><div class="v">${money(tot)}</div></div>
+    <div class="kstrip" style="grid-template-columns:repeat(4,1fr);margin-bottom:8px">
+      <div class="kt"><div class="k">App 代收泊車費（預約司機）</div><div class="v">${money(T.app_fee)}</div></div>
+      <div class="kt"><div class="k">商戶代付＋優惠券</div><div class="v">${money(T.offers)}</div></div>
+      <div class="kt"><div class="k">ParkSmart 要俾你（呢個停車場）</div><div class="v">${money(T.all ?? tot)}</div></div>
       <div class="kt"><div class="k">月結單編號</div><div class="v mono" style="font-size:16px;white-space:nowrap">${stlNo('C', st, per)}</div></div></div>
     <p class="small" style="margin:0 0 4px">${note}${multi ? ` 月結單包括你公司全部停車場，合共 ${money(st.total)}。` : ''}</p>
-    <p class="small muted" style="margin:0 0 8px">客人喺商戶消費滿額（或者用商戶優惠券），你照放車；少收咗嘅泊車費由 ParkSmart 每月俾返你，ParkSmart 再向商戶收。出閘時自動記低，唔使人手記。即場客喺出口俾錢（八達通等）嘅部分唔經平台，唔喺呢度。</p>
+    <p class="small muted" style="margin:0 0 8px">兩樣錢每月一齊俾你：① 預約／排隊司機出閘時經 App 俾嘅泊車費（ParkSmart 代你收）；② 客人喺商戶消費滿額或者用優惠券，你照放車，少收咗嘅泊車費由 ParkSmart 墊支（ParkSmart 再向商戶收）。出閘時自動記低，唔使人手記。即場客喺出口用八達通等俾嘅錢唔經平台，唔喺呢度。</p>
     ${S.by_merchant.length ? `<div class="small" style="margin-bottom:8px">${S.by_merchant.map(b => `<span class="pill" style="margin:0 6px 4px 0">${esc(b.merchant)}：${b.count} 次．${money(b.total)}</span>`).join('')}</div>` : ''}
-    <div class="tbl-wrap dark" style="max-height:360px;overflow-y:auto"><table><thead><tr><th>出閘時間</th><th>商戶</th><th>車牌</th><th>單號／優惠碼</th><th>送</th><th>泊咗</th><th class="num">原價</th><th class="num">ParkSmart 俾</th></tr></thead><tbody>
-      ${S.items.map(i => `<tr><td>${dt(i.at)}</td><td>${esc(i.merchant)}</td><td class="mono">${esc(i.plate || '—')}</td><td>${esc(i.receipt || '—')}</td><td>${stlFree(i)}</td>
+    <div class="tbl-wrap dark" style="max-height:360px;overflow-y:auto"><table><thead><tr><th>出閘時間</th><th>類別</th><th>商戶</th><th>車牌</th><th>單號／預約號</th><th>送</th><th>泊咗</th><th class="num">原價</th><th class="num">ParkSmart 俾</th></tr></thead><tbody>
+      ${S.items.map(i => `<tr><td>${dt(i.at)}</td><td>${STL_KIND[i.kind] || esc(i.kind)}</td><td>${esc(i.merchant)}</td><td class="mono">${esc(i.plate || '—')}</td><td>${esc(i.receipt || '—')}</td><td>${i.kind === 'app_fee' ? '—' : stlFree(i)}</td>
         <td>${durTxt(i.minutes)}</td><td class="num">${money(i.full_fee)}</td><td class="num"><b>${money(i.amount)}</b></td></tr>`).join('')
-        || '<tr><td colspan="8" class="empty">呢個月未有用商戶優惠出閘嘅車</td></tr>'}
+        || '<tr><td colspan="9" class="empty">呢個月未有經 App 俾錢或者用商戶優惠出閘嘅車</td></tr>'}
     </tbody></table></div>`;
   const sel = el.querySelector('[data-stlp]');
   sel.onchange = () => { CP.stlPeriod = sel.value; sel.disabled = true; renderCpStl(); };
   el.querySelector('[data-stlcsv]').onclick = () => {
-    const head = ['出閘時間', '商戶', '車牌', '單號／優惠碼', '送', '泊咗（分鐘）', '原價', 'ParkSmart 俾'];
-    const rows = S.items.map(i => [dt(i.at), i.merchant, i.plate, i.receipt, stlFree(i), i.minutes, i.full_fee, i.amount]);
-    download(`parksmart-merchant-settlement-${loc}-${per.slice(0, 7)}.csv`, [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\n'));
+    const head = ['出閘時間', '類別', '商戶', '車牌', '單號／預約號', '送', '泊咗（分鐘）', '原價', 'ParkSmart 俾'];
+    const rows = S.items.map(i => [dt(i.at), STL_KIND[i.kind] || i.kind, i.merchant, i.plate, i.receipt, i.kind === 'app_fee' ? '' : stlFree(i), i.minutes, i.full_fee, i.amount]);
+    download(`parksmart-settlement-${loc}-${per.slice(0, 7)}.csv`, [head].concat(rows).map(r => r.map(csvCell).join(',')).join('\n'));
   };
 }
 
