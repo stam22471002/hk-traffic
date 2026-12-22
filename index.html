@@ -370,6 +370,9 @@
     .fr-tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
     .fr-tab.on small { color: #e3f2fd; }
     .fr-field .sbox-wrap { margin-top: 4px; }
+    .fr-plan { cursor: default; margin-top: 8px; }
+    .fr-plan .legs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    button.fr-leg { border: 0; font: inherit; cursor: pointer; }
     .fr-opt.goes { background: rgba(0,200,83,0.07); }
     .fr-go { display: block; color: #9fe3a8; font-size: 12px; }
     .fr-tab.has-go:not(.on) small { color: #9fe3a8; font-weight: bold; }
@@ -4992,7 +4995,7 @@
     const panel = $('friends-panel');
     if (!panel) return;
     panel.addEventListener('click', onFriendsClick);
-    panel.addEventListener('input', e => { if (e.target.id === 'fr-filter') filterPicker(e.target.value); });
+    panel.addEventListener('input', e => { if (e.target.id === 'fr-filter') filterPicker(e.target.value); if (e.target.id === 'fr-manual') manualSearch(e.target.value); });
     document.querySelector('#tabs button[data-tab="friends"]')?.addEventListener('click', () => renderFriends(true));
     const q = new URLSearchParams(location.search);
     const id = q.get('trip');
@@ -5155,6 +5158,8 @@
   let pickerOpts = [];
   async function openBoardPicker(radius = 50) {
     const box = $('fr-picker');
+    FR.pick.seq = (FR.pick.seq || 0) + 1;
+    FR.pick.view = 'near';
     FR.pick.radius = radius;
     box.innerHTML = '<div class="fr-card">搵緊你附近嘅車站…</div>';
     let pos = FR.fix || myLoc;
@@ -5170,6 +5175,131 @@
     }
     renderPicker();
     box.scrollIntoView({ block: 'nearest' });
+  }
+
+  // ---------------------------------------------------------------------
+  // 我上車喇：先列出「由你而家位置去到見面地點」嘅搭法（包括要轉車），撳一下就記低
+  //   搵唔到 → 自己輸入路線；仲係冇 → 就咁用你打嘅名
+  // ---------------------------------------------------------------------
+  async function freshPos() {
+    let pos = FR.fix || myLoc;
+    if (!pos || Date.now() - (FR.fix?.t || 0) > 60000) { try { pos = await locateMe(); } catch (e) { /* 用舊位置 */ } }
+    return pos;
+  }
+  async function openGoPicker() {
+    const box = $('fr-picker'), dest = FR.data?.dest;
+    if (!dest) return openBoardPicker(50);
+    const my = FR.pick.seq = (FR.pick.seq || 0) + 1;
+    FR.pick.view = 'go';
+    box.innerHTML = `<div class="fr-card">搵緊由你位置去「${esc(dest.name)}」嘅搭法…</div>`;
+    box.scrollIntoView({ block: 'nearest' });
+    const pos = await freshPos();
+    if (my !== FR.pick.seq) return;
+    if (!pos) { box.innerHTML = '<div class="fr-card warnbox">未有你嘅位置：請先撳「開始分享我嘅位置」並准許用位置。</div>'; return; }
+    FR.pick.pos = pos; FR.pick.plans = []; FR.pick.planErr = '';
+    const [, plans] = await Promise.all([loadTransitDb().catch(() => {}), goPlans(pos, dest).catch(e => { FR.pick.planErr = e.message; return []; })]);
+    if (my !== FR.pick.seq) return;
+    FR.pick.plans = plans;
+    // 附近直達、但係 Google 冇列嘅路線（只留真係去到見面地點嘅）
+    const used = new Set(plans.map(p => p.legs.find(l => l.type === 'transit')).filter(Boolean).map(l => normRoute(lineName(l.td))));
+    FR.pick.direct = nearbyBoardOptions(pos, 400).map(markReach).filter(o => o.goes && !used.has(normRoute(o.route))).sort((a, b) => a.d - b.d || a.reachK - b.reachK).slice(0, 6);
+    renderGoPicker();
+  }
+  const normRoute = x => String(x || '').toUpperCase().replace(/\s+/g, '').replace(/線/g, '綫');
+
+  async function goPlans(from, to) {
+    const ll = p => ({ location: { latLng: { latitude: p.lat, longitude: p.lng } } });
+    const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+      referrerPolicy: 'no-referrer-when-downgrade', method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': API_KEY,
+        'X-Goog-FieldMask': 'routes.duration,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.distanceMeters,routes.legs.steps.transitDetails' },
+      body: JSON.stringify({ origin: ll(from), destination: ll(to), travelMode: 'TRANSIT', languageCode: 'zh-HK', units: 'METRIC', computeAlternativeRoutes: true })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || res.status);
+    const seen = new Set();
+    return (data.routes || []).map(r => {
+      const legs = groupLegs(r);
+      // 到達時間：最後一程落車時間 + 之後步行；冇時間表就用總時間
+      const li = legs.map(l => l.type).lastIndexOf('transit');
+      const arr = li >= 0 ? Date.parse(legs[li].td.stopDetails?.arrivalTime || '') : NaN;
+      const arrive = isNaN(arr) ? Date.now() + secs(r.duration) * 1000 : arr + legs.slice(li + 1).reduce((s, l) => s + l.secs, 0) * 1000;
+      return { legs, arrive };
+    }).filter(p => {
+      const k = p.legs.filter(l => l.type === 'transit').map(l => normRoute(lineName(l.td))).join('>');
+      if (!k || seen.has(k)) return false;
+      seen.add(k); return true;
+    }).sort((a, b) => a.arrive - b.arrive).slice(0, 6);
+  }
+
+  function renderGoPicker() {
+    const P = FR.pick, dest = FR.data?.dest?.name || '';
+    P.view = 'go';
+    pickerOpts = (P.direct || []).slice();
+    const cards = P.plans.map((p, i) => {
+      const chips = p.legs.map((l, j) => l.type === 'walk'
+        ? `<span class="leg">🚶 ${Math.max(1, Math.round(l.secs / 60))}分</span>`
+        : `<button class="leg fr-leg" data-fr-plan="${i}:${j}" title="我搭緊呢程" style="background:${esc(l.td.transitLine?.color || '#2b3b4c')};color:${esc(l.td.transitLine?.textColor || '#fff')}">${vEmoji(l.td)} ${esc(lineName(l.td))}</button>`)
+        .join('<span class="leg-sep">›</span>');
+      const j = p.legs.findIndex(l => l.type === 'transit'), f = p.legs[j], n = p.legs.filter(l => l.type === 'transit').length;
+      return `<div class="opt fr-plan"><div class="top"><span class="mins" style="font-size:16px">約 ${hhmm(p.arrive)} 到</span><small class="muted">${n > 1 ? `轉 ${n - 1} 次車` : '直達'}</small></div>
+        <div class="legs">${chips}</div>
+        <button class="fr-btn go" data-fr-plan="${i}:${j}" style="width:100%;margin-top:6px">${vEmoji(f.td)} 我上咗 ${esc(lineName(f.td))}<br><small style="color:inherit;opacity:.85">${esc(f.td.stopDetails?.departureStop?.name || '')} → ${esc(f.td.stopDetails?.arrivalStop?.name || '')}</small></button></div>`;
+    }).join('');
+    $('fr-picker').innerHTML = `<div class="fr-card"><b>你上咗邊架車？</b> <small class="muted">去「${esc(dest)}」嘅搭法</small>
+      ${cards || `<div class="note">${P.planErr ? '⚠️ 暫時讀唔到搭法：' + esc(P.planErr) : '而家冇搵到公共交通搭法（可能太夜或者太近）'}。可以喺下面自己輸入。</div>`}
+      ${cards ? '<div class="note" style="margin-top:2px">已經轉咗車？撳返上面嗰程車嘅名就得。時間係 Google 時間表估計。</div>' : ''}
+      ${pickerOpts.length ? `<div class="fr-sub">✅ 其他直達路線</div>${pickerOpts.map((o, i) => optRow(o, i)).join('')}` : ''}
+      <div class="fr-sub">🚕 唔係搭巴士港鐵</div>
+      <div class="fr-row"><button class="fr-btn" data-fr-other="taxi">🚕 的士</button><button class="fr-btn" data-fr-other="car">🚗 私家車</button><button class="fr-btn" data-fr-other="tram">🚋 電車</button></div>
+      <div class="fr-sub">✏️ 上面冇你架車？自己輸入路線</div>
+      <div class="sbox" style="margin:6px 0"><input id="fr-manual" type="search" maxlength="30" placeholder="例如 106、荃灣綫、紅van、邨巴" autocomplete="off"></div>
+      <div id="fr-manual-res"></div>
+      <div class="fr-row"><button class="mini-btn" data-fr="near">睇附近全部車站</button><button class="mini-btn" data-fr="pick-cancel">取消</button></div></div>`;
+  }
+
+  // 自己輸入：全港巴士／小巴號碼、港鐵綫、渡輪目的地；都冇就用你打嘅名
+  function manualSearch(text) {
+    const box = $('fr-manual-res'); if (!box) return;
+    const raw = text.trim(), k = normRoute(raw), base = (FR.pick.direct || []).length;
+    pickerOpts = pickerOpts.slice(0, base);
+    if (!raw) { box.innerHTML = ''; return; }
+    let list = [];
+    if (/^[0-9A-Z]+$/.test(k)) list = [...globalRouteOptions(k, 'bus'), ...globalRouteOptions(k, 'gmb')]
+      .sort((a, b) => (b.route.toUpperCase() === k) - (a.route.toUpperCase() === k) || b.goes - a.goes || a.d - b.d);
+    else if (FR.pick.pos) list = nearbyBoardOptions(FR.pick.pos, 3000).filter(o => ['mtr', 'ferry'].includes(o.kind) &&
+      normRoute(`${o.kind === 'mtr' ? '港鐵' : '渡輪'}${o.route}${o.dest}`).includes(k.replace(/站$/, ''))).map(markReach).sort((a, b) => b.goes - a.goes || a.d - b.d);
+    list = list.slice(0, 10);
+    pickerOpts.push(...list);
+    box.innerHTML = (list.length ? list.map((o, i) => optRow(o, base + i)).join('') : '<div class="note">資料庫冇呢條路線。</div>')
+      + `<button class="fr-btn" data-fr="custom" style="width:100%;margin-top:6px">✏️ 就咁用「${esc(raw)}」<br><small class="muted">冇實時班次，用你嘅 GPS 同路面情況估時間</small></button>`;
+  }
+
+  // 揀咗搭法入面嘅一程 → 對返實時路線（上落車站都已經知，唔使再問）
+  async function boardPlanLeg(key) {
+    const [i, j] = key.split(':').map(Number), l = FR.pick.plans?.[i]?.legs[j];
+    if (!l || !l.td) return;
+    const td = l.td, sd = td.stopDetails || {}, dep = llOf(sd.departureStop), arr = llOf(sd.arrivalStop), kind = liveKind(td);
+    const at = { stopName: sd.departureStop?.name || '', lat: dep?.lat, lng: dep?.lng, alightName: sd.arrivalStop?.name || '', alat: arr?.lat, alng: arr?.lng };
+    let b = null;
+    if (kind === 'mtr') {
+      const m = mtrLegInfo(l);
+      const pi = m ? MTR_LINES[m.line].p.findIndex(p => p[1] === m.codes.join(' ')) : -1;
+      if (pi >= 0) b = { ...at, kind: 'mtr', line: m.line, pathIdx: pi, code: m.codes[m.i], alightId: m.codes[m.j], route: MTR_LINES[m.line].n, dest: MTR_ST[m.codes[m.codes.length - 1]][0], opName: '港鐵' };
+    } else if (kind === 'ferry' && dep && arr) {
+      const near = (pid, p) => FERRY_PIERS[pid] ? distM(pierLL(pid).lat, pierLL(pid).lng, p.lat, p.lng) : Infinity;
+      FERRY_ROUTES.forEach((fr, fi) => { if (b) return; const a = fr.s.findIndex(x => near(x, dep) < 500), z = fr.s.findIndex((x, n) => n > a && near(x, arr) < 700);
+        if (a >= 0 && z > a) b = { ...at, kind: 'ferry', ferryIdx: fi, fco: fr.co, fr: fr.r, fb: fr.b, code: fr.s[a], route: '渡輪', dest: fr.d, opName: FERRY_CO[fr.co] || '渡輪' }; });
+    } else if (kind === 'road' && dep) {
+      try { await loadTransitDb(); } catch (e) { /* 冇資料庫就用 Google 估計 */ }
+      let cos = [isKmb(td) && 'kmb', isCtb(td) && 'ctb', isNlb(td) && 'nlb', isGmb(td) && 'gmb'].filter(Boolean);
+      if (!cos.length) cos = ['kmb', 'ctb', 'nlb', 'gmb'];
+      const m = matchDbRoute(lineName(td).toUpperCase().replace(/\s+/g, ''), dep, arr, cos);
+      if (m) b = { ...at, kind: m.co === 'gmb' ? 'gmb' : 'road', rkey: m.r.key, co: m.co, stopId: m.boardLL.id, alightId: m.alightLL?.id, route: m.r.route, dest: m.r.dest?.zh || '', opName: m.r.co.map(c => CO_LABEL[c] || c).join('＋') };
+    }
+    if (!b) b = ['TRAM', 'LIGHT_RAIL'].includes(td.transitLine?.vehicle?.type) ? { kind: 'other', mode: 'tram', route: lineName(td) || '電車', dest: td.headsign || '' }
+      : { kind: 'other', mode: 'custom', route: lineName(td) || '公共交通', dest: td.headsign || '' };
+    await sendBoard(b);
   }
 
   function renderPicker() {
@@ -5203,6 +5333,7 @@
     }
     box.innerHTML = `<div class="fr-card"><b>你搭緊咩？</b> <small class="muted">（你身邊 ${r} 米內嘅車站${FR.data?.dest ? '，✓ = 去到見面地點' : ''}）</small>
       <div class="fr-tabs">${tabs}</div>${body}
+      ${FR.data?.dest ? '<button class="mini-btn" data-fr="board" style="margin-top:8px">← 返去建議搭法</button>' : ''}
       <button class="mini-btn" data-fr="pick-cancel" style="margin-top:8px">取消</button></div>`;
   }
   // 呢個選項之後嘅站，有冇一個近見面地點（巴士／小巴 500 米、港鐵 800 米、渡輪 1 公里）
@@ -5560,26 +5691,26 @@
       const tailKey = `${al.lat},${al.lng}>${dest.lat},${dest.lng}`;
       if (!ps.tail || ps.tail.key !== tailKey) {
         const d = distM(al.lat, al.lng, dest.lat, dest.lng);
-        ps.tail = { key: tailKey, secs: d < 80 ? 0 : Math.round(d * 1.3 / 1.25), est: true };
-        if (d >= 80) routeSecs(al, dest, 'WALK').then(r => { if (ps.tail?.key === tailKey) ps.tail = { key: tailKey, secs: r.secs }; }).catch(() => {});
+        ps.tail = { key: tailKey, secs: d < 80 ? 0 : Math.round(d > 1500 ? 480 + d / 6 : d * 1.3 / 1.25), est: true, transit: d > 1500 };
+        if (d >= 80) routeSecs(al, dest, d > 1500 ? 'TRANSIT' : 'WALK').then(r => { if (ps.tail?.key === tailKey) ps.tail = { key: tailKey, secs: r.secs, transit: d > 1500 }; }).catch(() => {});
       }
       if (ride.secs !== null) {
         e.secs = ride.secs + ps.tail.secs;
         e.parts.push(`${OPS[lv.op].icon} ${esc(lv.op === 'ferry' ? '渡輪' : lv.short)} 到「${esc(al.name)}」${minsBig(ride.secs)}<small>（${esc(ride.src)}）</small>`);
-        if (ps.tail.secs > 30) e.parts.push(`🚶 再行 ${minsBig(ps.tail.secs)}${ps.tail.est ? '<small>（估計）</small>' : ''}`);
+        if (ps.tail.secs > 30) e.parts.push(`${ps.tail.transit ? '🔁 再轉車' : '🚶 再行'} ${minsBig(ps.tail.secs)}${ps.tail.est ? '<small>（估計）</small>' : ''}`);
       }
     } else if (p) {
       const d = distM(p.lat, p.lng, dest.lat, dest.lng);
       const lastEv = [...(t.events || [])].reverse().find(x => x.who === w && ['board', 'alight', 'arrived'].includes(x.type));
       const m = b?.kind === 'other' ? b.mode : null;
-      const mode = m === 'taxi' || m === 'car' ? 'DRIVE' : m === 'tram' ? 'TRAM' : lastEv?.type === 'alight' || d < 1200 ? 'WALK' : 'TRANSIT';
-      const label = { DRIVE: m === 'taxi' ? '🚕 的士（最快路線）' : '🚗 駕駛（最快路線）', WALK: '🚶 步行', TRANSIT: '🚌 公共交通', TRAM: '🚋 電車' }[mode];
+      const mode = m === 'taxi' || m === 'car' || m === 'custom' ? 'DRIVE' : m === 'tram' ? 'TRAM' : lastEv?.type === 'alight' || d < 1200 ? 'WALK' : 'TRANSIT';
+      const label = { DRIVE: m === 'custom' ? `🚍 ${esc(b.route || '')}（按路面情況估）` : m === 'taxi' ? '🚕 的士（最快路線）' : '🚗 駕駛（最快路線）', WALK: '🚶 步行', TRANSIT: '🚌 公共交通', TRAM: '🚋 電車' }[mode];
       if (d < 60) { e.secs = 0; e.where = '已經到咗見面地點附近'; }
       else {
         const g = await googleEta(ps, p, dest, mode);
         if (g.secs !== null) { e.secs = g.secs; e.parts.push(`${label} 約 ${minsBig(g.secs)}<small>（Google${mode === 'DRIVE' ? ' 實時路況' : ''}估計）</small>`); }
         else e.parts.push(`⚠️ 計唔到時間：${esc(g.err)}`);
-        e.where = (m === 'taxi' ? '🚕 坐緊的士，' : m === 'car' ? '🚗 揸緊車，' : m === 'tram' ? `🚋 搭緊電車${b.dir ? '（' + esc(b.dir) + '）' : ''}，` : '') + nearPlaceText(p) + `．離見面地點 ${fmtDist(d)}`;
+        e.where = (m === 'taxi' ? '🚕 坐緊的士，' : m === 'custom' ? `🚍 搭緊 ${esc(b.route || '')}，` : m === 'car' ? '🚗 揸緊車，' : m === 'tram' ? `🚋 搭緊電車${b.dir ? '（' + esc(b.dir) + '）' : ''}，` : '') + nearPlaceText(p) + `．離見面地點 ${fmtDist(d)}`;
       }
     }
     if (e.secs !== null) {
@@ -5672,7 +5803,7 @@
       case 'start': return `${n}開始分享位置`;
       case 'board': {
         const b = ev.board || {};
-        if (b.kind === 'other') return `${n} ${{ taxi: '🚕 上咗的士', car: '🚗 開始揸車', tram: `🚋 上咗電車${b.dir ? '（' + esc(b.dir) + '）' : ''}`, walk: '🚶 開始行路' }[b.mode] || '出發'}`;
+        if (b.kind === 'other') return `${n} ${{ taxi: '🚕 上咗的士', car: '🚗 開始揸車', tram: `🚋 上咗電車${b.dir ? '（' + esc(b.dir) + '）' : ''}`, walk: '🚶 開始行路', custom: `🚍 上咗 <b>${esc(b.route || '')}</b>` }[b.mode] || '出發'}`;
         const icon = b.kind === 'mtr' ? '🚇' : b.kind === 'ferry' ? '⛴️' : b.kind === 'gmb' ? '🚐' : '🚌';
         return `${n} ${icon} 喺「${esc(b.stopName || '')}」上 <b>${esc(b.route || '')}</b>（往 ${esc(b.dest || '')}${b.alightName ? '，會喺「' + esc(b.alightName) + '」落' : ''}）`;
       }
@@ -5808,7 +5939,8 @@
   }
 
   async function onFriendsClick(ev) {
-    const a = ev.target.closest('[data-fr],[data-fr-pick],[data-fr-alight],[data-fr-other],[data-fr-tab],[data-fr-radius]');
+    const a = ev.target.closest('[data-fr],[data-fr-pick],[data-fr-alight],[data-fr-other],[data-fr-tab],[data-fr-radius],[data-fr-plan]');
+    if (a && a.dataset.frPlan) return boardPlanLeg(a.dataset.frPlan);
     if (!a) return;
     if (a.dataset.frTab) { FR.pick.tab = a.dataset.frTab; return renderPicker(); }
     if (a.dataset.frRadius) return openBoardPicker(+a.dataset.frRadius);
@@ -5827,9 +5959,11 @@
       case 'create': return createTrip();
       case 'leave': return leaveTrip();
       case 'share': return startSharing();
-      case 'board': return openBoardPicker(50);
-      case 'pick-cancel': $('fr-picker').innerHTML = ''; return;
-      case 'pick-back': return renderPicker();
+      case 'board': return openGoPicker();
+      case 'near': return openBoardPicker(50);
+      case 'custom': { const v = $('fr-manual')?.value.trim(); return v ? sendBoard({ kind: 'other', mode: 'custom', route: v, dest: FR.data?.dest?.name || '' }) : undefined; }
+      case 'pick-cancel': FR.pick.seq = (FR.pick.seq || 0) + 1; $('fr-picker').innerHTML = ''; return;
+      case 'pick-back': return FR.pick.view === 'go' ? renderGoPicker() : renderPicker();
       case 'alight': return alightNow();
       case 'arrived':
         try { await tripPost({ type: 'arrived' }); toast('已話俾對方知你到咗', 3000); } catch (e) { toast('傳送唔到：' + e.message, 5000); }
