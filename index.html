@@ -1364,15 +1364,25 @@
     setInterval(refreshAll, REFRESH_MS);
   }
 
+  // 頂部搜尋框嘅「目前結果」：揀咗乜、由呢個結果開咗行程未
+  //   on    = 而家有搜尋結果顯示緊
+  //   place = 揀中嘅地點（用嚟判斷之後嘅行程係咪由呢個結果開）
+  //   trip  = 由呢個搜尋結果開咗行程（撳 ✕ 會連行程一齊清）
+  const srch = { on: false, place: null, trip: false };
+  const nearPt = (a, b) => !!(a && b) && isFinite(a.lat) && isFinite(b.lat) && distM(a.lat, a.lng, b.lat, b.lng) < 40;
+  const noteSearchTrip = p => { if (srch.on && nearPt(p, srch.place)) srch.trip = true; };
+
   function setStart(p, { keepView = false } = {}) {
     $('cancel-trip').style.display = 'block';
     startPlace = p;
+    noteSearchTrip(p);
     if (map) startMarker = placePin(startMarker, p, '#188038', '起點', keepView);
     setEndInput('start', p);
   }
   function setEnd(p, { keepView = false } = {}) {
     $('cancel-trip').style.display = 'block';
     endPlace = p;
+    noteSearchTrip(p);
     if (map) endMarker = placePin(endMarker, p, '#d93025', '終點', keepView);
     setEndInput('end', p);
     renderParkList();
@@ -2984,6 +2994,7 @@
 
   // 取消行程：清走起點終點、路線、建議、追蹤緊嘅車
   $('cancel-trip').onclick = () => {
+    srch.trip = false;
     clearTrip();
     live.filter(lv => !lv.friend).forEach(removeLiveLine);
     startPlace = endPlace = null;
@@ -4701,10 +4712,39 @@
       box.classList.remove('has-text');
       resultsEl.classList.remove('open');
       if (cfg.onClear) cfg.onClear();
-      input.focus();
+      if (cfg.blurOnClear) input.blur(); else input.focus();
     };
     document.addEventListener('click', e => { if (!resultsEl.contains(e.target) && e.target !== input) resultsEl.classList.remove('open'); });
     return { refresh: () => { if (document.activeElement === input) run(); } };
+  }
+
+  // 清走上一次搜尋嘅結果：地點標記、資料框、追蹤緊嘅路線（例如搜尋 106 畫出嚟嗰條）
+  //   withTrip = 連埋由呢個搜尋結果開嘅行程一齊清（撳搜尋框 ✕ 先會咁做）
+  function clearSearchResults({ withTrip = false } = {}) {
+    if (infoWin) infoWin.close();
+    if (placeMarker) { placeMarker.map = null; placeMarker = null; }
+    live.filter(lv => lv.tracked && !lv.friend).forEach(removeLiveLine);
+    panelLine = null;
+    renderTransitHint();
+    if (withTrip && srch.trip) $('cancel-trip').click();      // 同撳「✕ 取消行程」一樣：路線、起終點、泊車目標全部清
+    srch.on = false; srch.place = null; srch.trip = false;
+  }
+
+  // 頂部搜尋揀咗新嘢：先收埋上一次嘅結果，再顯示新結果
+  function beginSearchPick(place) {
+    clearSearchResults();
+    srch.on = true;
+    srch.place = place && isFinite(place.lat) ? { lat: place.lat, lng: place.lng } : null;
+  }
+
+  // 撳頂部搜尋框嘅 ✕：清走搜尋結果，返去主畫面（如果仲有自己開嘅行程，就留喺出行分頁）
+  function endSearch() {
+    const had = srch.on || !!placeMarker || live.some(lv => lv.tracked && !lv.friend);
+    if (!had) return;                                          // 只係打咗字未揀：清字就得
+    clearSearchResults({ withTrip: true });
+    const tripLeft = !!(startPlace || endPlace) || $('route-result').innerHTML.trim() !== '';
+    goTab(tripLeft ? 'route' : 'overview');
+    toast('已清除搜尋結果', 2000);
   }
 
   // 全局搜尋揀咗地點：地圖放個標記，可以揀交通方式去
@@ -4874,8 +4914,10 @@
     });
     const g = attachSearch($('q'), $('q-results'), {
       kinds: ['place', 'route', 'mtr', 'stop', 'park', 'pier'],
-      onPlace: p => showPlace(p),
-      onItem: it => { if (it.act) it.act(); }
+      onPlace: p => { beginSearchPick(p); showPlace(p); },
+      onItem: it => { if (!it.act) return; beginSearchPick(it.place); it.act(); },
+      onClear: endSearch,
+      blurOnClear: true
     });
     ends('start'); ends('end');
     loadTransitDb().then(() => g.refresh()).catch(() => {});
