@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-QWQAJ/8AJFwE+556/oGfDwx2NL8iDl6Tm5mSaUhp92g=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-RxuT1L8CJ4MfrF9IyiOSNPzUK33zJI9Jrey9g1RMeyE=' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <title>ParkSmart 停車場管理系統</title>
@@ -353,6 +353,15 @@ tr.who-row td { padding-top: 0; }
 .sch-svg .seg-planned text { fill: var(--ink); }
 .sch-svg .seg-conflict rect:first-child { fill: var(--bad); fill-opacity: 0.18; stroke: var(--bad); stroke-width: 2; stroke-dasharray: 4 3; }
 .sch-svg .seg-conflict text { fill: var(--ink); }
+.sch-svg .seg-done rect:first-child { fill: var(--muted); fill-opacity: 0.22; }
+.sch-svg .seg-done text { fill: var(--muted); }
+.sch-svg .now.vt { stroke: var(--accent); stroke-width: 3; }
+.sch-svg .nowt.vt { fill: var(--accent); }
+.sch-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); }
+.sch-sim .vclk { font: 700 18px ui-monospace, Menlo, Consolas, monospace; color: var(--accent); }
+.sch-sim input[type=range] { flex: 1; min-width: 140px; }
+.sch-feed { flex-basis: 100%; font-size: 12px; line-height: 1.7; color: var(--muted); max-height: 104px; overflow-y: auto; }
+.sch-feed b { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .sch-svg rect.buf { fill: url(#hatch); color: rgba(139, 155, 176, 0.55); }
 .sch-svg .bind { stroke: var(--ink); stroke-width: 2; }
 .sch-svg g[data-tip] { cursor: default; }
@@ -361,6 +370,7 @@ tr.who-row td { padding-top: 0; }
 .sch-key .k-inside::before { background: var(--bad); opacity: 0.75; }
 .sch-key .k-reserved::before { background: var(--warn); }
 .sch-key .k-planned::before { background: rgba(57, 135, 229, 0.28); border: 2px dashed var(--accent); }
+.sch-key .k-done::before { background: var(--muted); opacity: 0.35; }
 .sch-key .k-buf::before { background: repeating-linear-gradient(45deg, rgba(139, 155, 176, 0.55) 0 2px, transparent 2px 5px); }
 .sch-key .k-bind::before { width: 2px; background: var(--ink); }
 .sch-key .k-conflict::before { border: 2px dashed var(--bad); }
@@ -701,12 +711,12 @@ function applyFormHtml(title, intro, fields, note) {
 // =====================================================================
 const CP = {
   home: null, loc: null, tab: 'console', stlPeriod: null, live: null, lvSel: null, bg: {}, poll: null, clock: null, simT: null,
-  sim: { speed: 0, next: 0, booked: false, arrivals: [], handled: new Set(), enroute: new Map(), noDemoUntil: 0, noDemoSaid: false }, cams: [], sched: { hours: 12 }, log: [], seenReads: null, prevBays: {}, pending: [], sel: null,
+  sim: { speed: 0, next: 0, booked: false, arrivals: [], handled: new Set(), enroute: new Map(), noDemoUntil: 0, noDemoSaid: false }, cams: [], sched: { hours: 12 }, auto: { on: false, busy: false, sent: new Map(), feed: [] }, prev: null, log: [], seenReads: null, prevBays: {}, pending: [], sel: null,
   days: 7, csvRows: null, csvName: '', ed: null, refreshing: false, refreshAgain: false
 };
 const AUTH_OPTS = {
   title: '停車場管理系統', intro: '停車場職員用：平面圖即時車位、閘口車牌辨識、遙距排隊、報表。',
-  onReady: () => cpLoad(), onSignedOut: () => { stopAll(); renderTabs([]); }
+  onReady: () => cpLoad(), onSignedOut: () => { stopAll(); CP.loc = null; renderTabs([]); }
 };
 const TABS = [['console', '🖥️ 控制台'], ['schedule', '🗓️ 預約時間表'], ['editor', '🗺️ 平面圖編輯'], ['records', '📒 出入記錄'], ['report', '📊 報表'], ['settings', '⚙️ 設定']];
 const QR_SDK = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
@@ -723,7 +733,7 @@ const RES = {
 const minsSince = t => t ? Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)) : 0;
 const dur = m => m < 60 ? `${m} 分鐘` : `${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ""}`;
 
-function stopAll() { clearInterval(CP.poll); clearInterval(CP.clock); clearInterval(CP.simT); CP.cams.forEach(c => cancelAnimationFrame(c.raf)); CP.cams = []; }
+function stopAll() { if (CP.prev) { clearInterval(CP.prev.timer); CP.prev = null; } clearInterval(CP.poll); clearInterval(CP.clock); clearInterval(CP.simT); CP.cams.forEach(c => cancelAnimationFrame(c.raf)); CP.cams = []; }
 function syslog(msg, kind = '') {
   CP.log.unshift(`<div class="${kind}"><span class="t">[${hhmm(Date.now())}:${String(new Date().getSeconds()).padStart(2, '0')}]</span> ${esc(msg)}</div>`);
   CP.log = CP.log.slice(0, 120);
@@ -798,6 +808,8 @@ async function renderConsole() {
     <div class="cbar"><span class="live-dot" id="ld">監控中</span>${locSelect()}<span class="clock" id="clk"></span><span class="sp"></span>
       <span class="small muted">模擬車流</span>
       <div class="seg" id="simseg">${[[0, '⏸ 停止'], [1, '▶ 1×'], [2, '2×'], [4, '4×']].map(([v, t]) => `<button data-sim="${v}" class="${CP.sim.speed === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <button class="btn sm" id="tryone" title="一個示範司機即刻預約，幾秒後喺入口閘鏡頭出現，再泊入分配好嘅車位">🎬 即刻試一架預約車</button>
+      <label class="check small" title="示範司機到咗預約時間，會喺入口閘鏡頭出現、認到車牌、開閘、泊入分配好嘅車位；泊夠鐘自動離場。真司機唔受影響"><input type="checkbox" id="autoon2" ${CP.auto.on ? 'checked' : ''}> 🚗 預約車到時自動入場</label>
       <label class="check small" title="預設只模擬冇預約嘅車同示範司機出閘，免得影響真司機"><input type="checkbox" id="simbooked" ${CP.sim.booked ? 'checked' : ''}> 模擬埋真司機預約車出閘</label></div>
     <div class="kstrip" id="kstrip"></div>
     <div class="cgrid">
@@ -835,6 +847,8 @@ async function renderConsole() {
     app.querySelectorAll('[data-sim]').forEach(x => x.classList.toggle('on', x === b));
     syslog(CP.sim.speed ? `▶ 開始模擬車流（${CP.sim.speed}×）` : '⏸ 停止模擬車流');
   });
+  $('autoon2').onchange = e => setAuto(e.target.checked);
+  $('tryone').onclick = e => busy(e.currentTarget, tryOneCar);
   $('simbooked').onchange = e => { CP.sim.booked = e.target.checked; };
   $('readcsv').onclick = () => {
     const rs = CP.live?.reads || [];
@@ -1693,6 +1707,7 @@ function simCalled(L) {
     if (Math.random() < 0.9) CP.sim.arrivals.push({ plate: t.demo_plate, type: t.space_type, at: Date.now() + (4000 + Math.random() * 8000) / CP.sim.speed });
     syslog(`📣 叫號 ${t.ticket_no}：示範司機收到通知，駛緊嚟`);
   }
+  if (CP.auto.on) return;                                           // 「到時自動入場」開咗：預約車等到預約時間先入，唔喺度提早叫
   for (const b of L.bays || []) {
     const k = 'r' + b.id + ':' + b.demo_plate;
     if (b.status !== 'reserved' || !b.demo_plate || CP.sim.handled.has(k) || Date.now() - (CP.sim.enroute.get(b.demo_plate) || 0) < 120000) continue;
@@ -1754,12 +1769,15 @@ async function renderSchedule() {
     <p class="small muted" style="margin-top:0">司機預約將來時段時，系統只「計數」：任何時間同時有效嘅預約唔可以超過名額（車位 × 預約上限 %），每個預約後面再加「遲走緩衝」。
       到達前 15 分鐘先分配真正車位。藍色虛線係電腦用「最貼合」排法計出嚟嘅建議位置（揀上一架車最遲完、但連緩衝都仲趕得切嘅車位），證明全部排得落；
       實際車位到時先定，有車遲走都唔會一個拖一個。</p>
+    <div class="sch-sim" id="schsim"></div>
     <div class="kstrip sch-k" id="schk"></div>
     <div class="sch-key" id="schkey"></div>
     <div class="sch-wrap" id="sch"><div class="loading">讀緊…</div><div class="fp-tip" id="schtip"></div></div></section>`;
   bindLocSelect(app, renderSchedule);
-  app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { CP.sched.hours = +b.dataset.h; app.querySelectorAll('[data-h]').forEach(x => x.classList.toggle('on', x === b)); drawSchedule(); });
+  app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { CP.sched.hours = +b.dataset.h; endPreview(); app.querySelectorAll('[data-h]').forEach(x => x.classList.toggle('on', x === b)); drawSchedule(); });
+  renderSimBar();
   $('schdemo').onclick = e => busy(e.currentTarget, async () => {
+    endPreview();
     const H = CP.sched.hours, base = Math.ceil((Date.now() + 45 * 60e3) / 1800e3) * 1800e3;
     let n = 0;
     for (let i = 0; i < 5; i++) {
@@ -1771,7 +1789,7 @@ async function renderSchedule() {
     drawSchedule();
   });
   await drawSchedule();
-  CP.poll = setInterval(() => { if (!document.hidden && CP.tab === 'schedule') drawSchedule(); }, 30000);
+  CP.poll = setInterval(() => { if (!document.hidden && CP.tab === 'schedule' && !CP.prev) drawSchedule(); }, 30000);
 }
 
 // 最貼合（best-fit）排法：將來預約按到達時間排，每個放入「上一架車最遲完但連緩衝都趕得切」嘅同類車位
@@ -1822,18 +1840,24 @@ async function drawSchedule() {
   let S;
   try { S = await rpc('ps_cp_schedule', { p_location: CP.loc, p_hours: CP.sched.hours }); }
   catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
-  if (!$('sch')) return;
-  const P = planSchedule(S), now = Date.parse(S.now), H = S.hours;
+  if (!$('sch') || CP.prev) return;
+  paintSchedule(S, planSchedule(S), null);
+}
+// vt = 快轉預覽嘅虛擬時間（null = 真時間）
+function paintSchedule(S, P, vt) {
+  const el = $('sch'); if (!el) return;
+  const base = Date.parse(S.now), now = vt ?? base, H = S.hours;
+  const nPhase = k => P.rows.reduce((n, r) => n + r.segs.filter(s => segPhase(s, now) === k).length, 0);
   const tile = (k, v) => `<div class="kt"><div class="k">${k}</div><div class="v">${v}</div></div>`;
-  $('schk').innerHTML = tile('將來預約（未分配車位）', P.sched.length) + tile('已留位', S.bays.filter(b => b.status === 'reserved').length)
-    + tile('場內', S.bays.filter(b => b.status === 'occupied').length)
+  $('schk').innerHTML = tile('將來預約（未分配車位）', vt == null ? P.sched.length : nPhase('planned') + nPhase('conflict')) + tile('已留位', vt == null ? S.bays.filter(b => b.status === 'reserved').length : nPhase('reserved'))
+    + tile('場內', vt == null ? S.bays.filter(b => b.status === 'occupied').length : nPhase('inside'))
     + tile('最高同時預約／名額', `${P.peak.regular}<small> / ${S.cap.regular}</small>`) + tile('遲走緩衝', `${S.buffer_min}<small> 分鐘</small>`)
     + tile('排唔落', P.conflicts ? `<span style="color:var(--bad)">${P.conflicts}</span>` : '0');
   $('schkey').innerHTML = `<span class="k-inside">場內（預計幾時走）</span><span class="k-reserved">已留位</span><span class="k-planned">將來預約（建議位置）</span>
-    <span class="k-buf">遲走緩衝</span><span class="k-bind">分配車位時間</span>${P.conflicts ? '<span class="k-conflict">排唔落</span>' : ''}`;
+    <span class="k-buf">遲走緩衝</span><span class="k-bind">分配車位時間</span>${P.conflicts ? '<span class="k-conflict">排唔落</span>' : ''}${vt == null ? '' : '<span class="k-done">已離場</span>'}`;
   if (!S.bays.length) { el.innerHTML = '<p class="small muted">呢個停車場未有平面圖（計數模式）：仍然會按名額計數，但冇車位時間表。去「🗺️ 平面圖編輯」畫車位。</p><div class="fp-tip" id="schtip"></div>'; return; }
   const W = Math.max(640, el.clientWidth || 1000), LW = 84, RH = 20, TOP = 26;
-  const t0 = now - 60 * 60e3, t1 = now + H * 3600e3, X = t => LW + (Math.min(t1, Math.max(t0, t)) - t0) / (t1 - t0) * (W - LW - 8);
+  const t0 = base - 60 * 60e3, t1 = base + H * 3600e3, X = t => LW + (Math.min(t1, Math.max(t0, t)) - t0) / (t1 - t0) * (W - LW - 8);
   const rows = P.rows, Hh = TOP + rows.length * RH + 6, buf = S.buffer_min * 60e3;
   const step = H <= 6 ? 1 : H <= 12 ? 2 : 3, ticks = [];
   for (let t = Math.ceil(t0 / 3600e3) * 3600e3; t <= t1; t += 3600e3) if (((new Date(t).getUTCHours() + 8) % 24) % step === 0) ticks.push(t);
@@ -1842,10 +1866,11 @@ async function drawSchedule() {
     if (s.to < t0 || s.from > t1) return;
     const y = TOP + i * RH + 3, x1 = X(s.from), x2 = Math.max(X(s.to), x1 + 3);
     const tip = `<b>${esc(r.bay.code)}</b>．${esc(s.label)}${s.plate ? '．' + esc(s.plate) : ''}<br>${hhmm(s.from)} → ${hhmm(s.to)}${s.expected ? `（司機講泊 ${dur(s.expected)}）` : ''}${s.bind ? `<br>${hhmm(s.bind)} 先真正分配車位` : ''}${s.kind === 'conflict' ? '<br>⚠️ 排唔落（名額設定太鬆或者有車遲走）' : ''}`;
-    segs.push(`<g class="seg-${s.kind}" data-tip="${esc(tip)}"><rect x="${x1}" y="${y}" width="${x2 - x1}" height="${RH - 6}" rx="3"></rect>
-      ${s.kind !== 'inside' || s.to > now ? `<rect class="buf" x="${x2}" y="${y}" width="${Math.max(0, X(s.to + buf) - x2)}" height="${RH - 6}"></rect>` : ''}
+    const ph = vt == null ? s.kind : segPhase(s, now);
+    segs.push(`<g class="seg-${ph}" data-tip="${esc(tip)}"><rect x="${x1}" y="${y}" width="${x2 - x1}" height="${RH - 6}" rx="3"></rect>
+      ${ph !== 'done' && (s.kind !== 'inside' || s.to > now) ? `<rect class="buf" x="${x2}" y="${y}" width="${Math.max(0, X(s.to + buf) - x2)}" height="${RH - 6}"></rect>` : ''}
       ${s.bind && s.bind > t0 ? `<line class="bind" x1="${X(s.bind)}" x2="${X(s.bind)}" y1="${y - 2}" y2="${y + RH - 4}"></line>` : ''}
-      ${x2 - x1 > 46 && s.plate ? `<text x="${x1 + 4}" y="${y + RH - 10}">${esc(s.plate)}</text>` : ''}</g>`);
+      ${x2 - x1 > 46 && s.plate ? `<text x="${x1 + 4}" y="${y + RH - 10}">${ph === 'inside' ? '🚗 ' : ''}${esc(s.plate)}</text>` : ''}</g>`);
   }));
   el.innerHTML = `<svg class="sch-svg" width="${W}" height="${Hh}" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="預約時間表：每行一個車位，橫軸係時間">
     <defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="currentColor" stroke-width="1.5"></line></pattern></defs>
@@ -1853,7 +1878,7 @@ async function drawSchedule() {
     ${rows.map((r, i) => `<text class="lab ${r.bay.status === 'disabled' ? 'off' : ''}" x="6" y="${TOP + i * RH + 14}">${esc(r.bay.code)}${r.bay.kind === 'ev' ? ' ⚡' : ''}</text>
       <line class="row" x1="${LW}" x2="${W - 8}" y1="${TOP + (i + 1) * RH}" y2="${TOP + (i + 1) * RH}"></line>`).join('')}
     ${segs.join('')}
-    <line class="now" x1="${X(now)}" x2="${X(now)}" y1="${TOP - 6}" y2="${Hh}"></line><text class="nowt" x="${X(now) + 4}" y="${TOP - 8}">而家</text>
+    <line class="now ${vt == null ? '' : 'vt'}" x1="${X(now)}" x2="${X(now)}" y1="${TOP - 6}" y2="${Hh}"></line><text class="nowt ${vt == null ? '' : 'vt'}" x="${X(now) + 4}" y="${TOP - 8}">${vt == null ? '而家' : '▶ ' + hhmm(now)}</text>
   </svg><div class="fp-tip" id="schtip"></div>`;
   const tip = $('schtip'), svg = el.querySelector('svg');
   svg.addEventListener('pointermove', ev => {
@@ -1865,6 +1890,145 @@ async function drawSchedule() {
   });
   svg.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
 }
+
+// ---------- ⏩ 快轉預覽：只喺畫面行，唔寫入數據庫 ----------
+// 一段泊車喺某一刻嘅狀態：將來預約 → 已留位（到達前 15 分鐘）→ 場內 → 已離場
+function segPhase(s, t) {
+  if (t >= s.to) return 'done';
+  if (s.kind === 'conflict') return 'conflict';
+  if (s.kind === 'inside' || t >= s.from) return 'inside';
+  return s.kind === 'reserved' || t >= s.bind ? 'reserved' : 'planned';
+}
+function previewEvents(P) {
+  const ev = [];
+  for (const r of P.rows) for (const s of r.segs) {
+    if (s.kind === 'conflict') { ev.push([s.from, `⚠️ <b>${esc(s.plate || '')}</b> 排唔落`]); continue; }
+    const who = `<b>${esc(s.plate || '•••')}</b>`, bay = `<b>${esc(r.bay.code)}</b>`;
+    if (s.kind === 'planned') ev.push([s.bind, `🅿️ 分配車位 ${bay} 畀 ${who}`]);
+    if (s.kind !== 'inside') ev.push([s.from, `🚗 ${who} 到閘口，認到車牌 → 開閘 → 泊入 ${bay}`]);
+    ev.push([s.to, `⬆️ ${who} 離場，放返 ${bay}`]);
+  }
+  return ev.sort((a, b) => a[0] - b[0]);
+}
+async function startPreview() {
+  const loc = CP.loc, S = await rpc('ps_cp_schedule', { p_location: loc, p_hours: CP.sched.hours });
+  if (CP.tab !== 'schedule' || CP.loc !== loc) return;
+  const P = planSchedule(S), base = Date.parse(S.now);
+  if (!P.rows.some(r => r.segs.length)) { toast('⚠️ 呢段時間未有預約：先撳「🧪 示範司機預約 5 個將來時段」', 4000); return; }
+  CP.prev = { S, P, base, end: base + S.hours * 3600e3, v: base, rate: 10, play: true, ev: previewEvents(P).filter(e => e[0] >= base), last: performance.now() };
+  renderSimBar(); paintPreview();
+  CP.prev.timer = setInterval(() => {
+    const p = CP.prev; if (!p) return;
+    const n = performance.now(), dt = Math.min(1000, n - p.last); p.last = n;
+    if (!p.play) return;
+    p.v = Math.min(p.end, p.v + dt * p.rate * 60);
+    if (p.v >= p.end) { p.play = false; renderSimBar(); }
+    paintPreview();
+  }, 125);
+}
+function paintPreview() {
+  const p = CP.prev; if (!p) return;
+  paintSchedule(p.S, p.P, p.v);
+  const c = $('vclk'), r = $('vrange'), f = $('schfeed');
+  if (c) c.textContent = hhmm(p.v);
+  if (r && document.activeElement !== r) r.value = Math.round((p.v - p.base) / 60e3);
+  if (f) f.innerHTML = p.ev.filter(e => e[0] <= p.v).slice(-5).reverse().map(e => `<div><b>${hhmm(e[0])}</b> ${e[1]}</div>`).join('') || '等緊第一架車…';
+}
+function endPreview() {
+  if (!CP.prev) return;
+  clearInterval(CP.prev.timer); CP.prev = null; renderSimBar();
+}
+function renderSimBar() {
+  const el = $('schsim'); if (!el) return;
+  const p = CP.prev;
+  if (p) {
+    el.innerHTML = `<span class="vclk" id="vclk">${hhmm(p.v)}</span><button class="btn sm" id="vplay">${p.play ? '⏸ 暫停' : p.v >= p.end ? '↺ 重播' : '▶ 繼續'}</button>
+      <div class="seg">${[[5, '慢'], [10, '中'], [30, '快']].map(([v, t]) => `<button data-rate="${v}" class="${p.rate === v ? 'on' : ''}" title="1 秒 = ${v} 分鐘">${t}</button>`).join('')}</div>
+      <input type="range" id="vrange" min="0" max="${Math.round((p.end - p.base) / 60e3)}" value="${Math.round((p.v - p.base) / 60e3)}" aria-label="預覽時間">
+      <button class="btn ghost sm" id="vend">✕ 返去真時間</button><span class="small muted">預覽只喺畫面行，唔會改真實記錄</span><div class="sch-feed" id="schfeed"></div>`;
+    $('vplay').onclick = () => { if (p.v >= p.end) p.v = p.base; p.play = !p.play; renderSimBar(); paintPreview(); };
+    el.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { p.rate = +b.dataset.rate; renderSimBar(); paintPreview(); });
+    $('vrange').oninput = e => { p.v = p.base + e.target.value * 60e3; p.play = false; $('vplay').textContent = '▶ 繼續'; paintPreview(); };
+    $('vrange').onchange = e => e.target.blur();
+    $('vend').onclick = () => { endPreview(); drawSchedule(); };
+    return;
+  }
+  el.innerHTML = `<button class="btn sm" id="vstart">⏩ 快轉預覽</button>
+    <label class="check small"><input type="checkbox" id="autoon" ${CP.auto.on ? 'checked' : ''}> 🚗 到時自動入場（真時間）</label>
+    <span class="small muted">示範司機到咗預約時間會自動過閘口、泊入系統分配嘅車位，泊夠鐘自動離場。要開住呢個網頁；真司機唔受影響。</span>
+    ${CP.auto.feed.length ? `<div class="sch-feed">${CP.auto.feed.join('')}</div>` : ''}`;
+  $('vstart').onclick = e => busy(e.currentTarget, async () => { try { await startPreview(); } catch (err) { toast('⚠️ ' + err.message, 4000); } });
+  $('autoon').onchange = e => setAuto(e.target.checked);
+}
+function setAuto(on) {
+  CP.auto.on = on;
+  try { localStorage.setItem('ps_cp_auto', on ? '1' : '0'); } catch (err) { /* 私隱模式 */ }
+  toast(on ? '🚗 開咗：示範司機到時會自動入場' : '已停止自動入場', 3000);
+  if (on) autoTick();
+}
+// 控制台「即刻試一架」：示範司機預約 → 車位變「已預留」→ 幾秒後入口閘鏡頭見到架車 → 泊入嗰個車位
+async function tryOneCar() {
+  const loc = CP.loc, cam = pickCam('entry', 'regular');
+  if (!cam) { toast('⚠️ 未有入口鏡頭：去「⚙️ 設定」加返', 4000); return; }
+  let r = null;
+  try { r = await rpc('ps_cp_sim_driver', { p_location: loc, p_action: 'book', p_space_type: 'regular', p_expected_min: 60, p_eta_min: 10 }); } catch (e) { r = { ok: false, error: e.message }; }
+  const res = (r && r.result) || {}, bay = res.bay && res.bay.code;
+  if (!r.ok || !bay) {
+    toast(r.error === 'PS:NO_DEMO' ? '⚠️ 示範司機全部有預約：去「平台管理員後台 → 示範司機」加多幾個' : '⚠️ 而家預約唔到（名額滿或者冇空位）', 4500);
+    return;
+  }
+  CP.sim.handled.add('b' + res.id); CP.sim.enroute.set(r.plate, Date.now());
+  syslog(`📅 ${r.driver}（${r.plate}）預約咗 ${bay}，駛緊嚟`);
+  toast(`📅 已預約 ${bay}：睇住「入口閘」鏡頭`, 5000);
+  await refresh();
+  setTimeout(() => { if (CP.tab === 'console' && CP.loc === loc) { const c = pickCam('entry', 'regular'); if (c) spawn(c, { plate: r.plate, type: 'regular', conf: 0.995 }); } }, 2500);
+}
+
+// ---------- 🚗 到時自動入場（真時間）：行真嘅閘口規則，只郁示範司機 ----------
+CP.auto.on = true;                                                  // 預設開：只郁示範司機
+try { CP.auto.on = localStorage.getItem('ps_cp_auto') !== '0'; } catch (e) { /* 私隱模式 */ }
+async function autoTick() {
+  const A = CP.auto, loc = CP.loc;
+  if (!A.on || A.busy || !loc) return;
+  A.busy = true;
+  try {
+    const S = await rpc('ps_cp_schedule', { p_location: loc, p_hours: 2 });
+    const now = Date.parse(S.now), bk = new Map(S.bookings.map(b => [b.id, b])), due = new Map();
+    for (const b of S.bays) {
+      const k = b.booking_id && bk.get(b.booking_id); if (!k || !k.advance) continue;
+      const wait = (k.id % 4) * 60e3;                                // 每架車差少少，唔會全部同一秒到
+      if (b.status === 'reserved' && now >= Date.parse(k.eta) + wait) due.set(b.id, 'in');
+      else if (b.status === 'occupied' && k.expected_min && k.start_time && now >= Date.parse(k.start_time) + k.expected_min * 60e3 + wait) due.set(b.id, 'out');
+    }
+    if (!due.size) return;
+    const L = await rpc('ps_cp_live', { p_location: loc });
+    const cam = L.cameras.find(c => c.is_active && c.direction === 'entry' && c.default_type !== 'motorcycle');
+    let n = 0;
+    for (const b of L.bays) {
+      const act = due.get(b.id), key = act + b.id + b.demo_plate;
+      if (!act || !b.demo || !b.demo_plate || b.status !== (act === 'in' ? 'reserved' : 'occupied') || Date.now() - (A.sent.get(key) || 0) < 60000) continue;
+      if (CP.loc !== loc || !A.on) return;
+      A.sent.set(key, Date.now());
+      // 喺控制台就行埋閘口鏡頭動畫；其他分頁就直接送去閘口
+      const view = CP.tab === 'console' && !document.hidden && pickCam(act === 'in' ? 'entry' : 'exit', 'regular');
+      if (view) { if (act === 'in') spawn(view, { plate: b.demo_plate, type: b.kind, conf: 0.995 }); else if (!inFlight(b.id)) spawn(view, exitVeh(b, 0.995)); continue; }
+      try {
+        let msg;
+        if (act === 'out') { const r = await rpc('ps_cp_bay_exit', { p_bay: b.id }); msg = `⬆️ ${b.plate} 泊夠鐘離場，放返 ${b.code}${r.fee != null ? `，收 ${money(r.fee)}` : ''}`; }
+        else {
+          if (!cam) { msg = '⚠️ 未有入口鏡頭：去「⚙️ 設定」加返'; }
+          else {
+            const r = await rpc('ps_cp_lpr_event', { p_camera: cam.id, p_plate: b.demo_plate, p_confidence: 0.995, p_space_type: b.kind !== cam.default_type ? b.kind : null, p_source: 'sim' });
+            msg = r.result === 'booking' ? `🚗 ${b.plate} 到閘口，認到預約 → 泊入 ${r.bay || b.code}` : `⚠️ ${b.plate} 入閘結果：${r.result}`;
+          }
+        }
+        A.feed.unshift(`<div><b>${hhmm(now)}</b> ${esc(msg)}</div>`); A.feed.length = Math.min(A.feed.length, 5); syslog(msg, 'r-ok'); n++;
+      } catch (e) { syslog(`⚠️ 自動入場 ${b.plate}：${e.message}`, 'r-bad'); }
+    }
+    if (n && CP.tab === 'schedule' && !CP.prev) { renderSimBar(); drawSchedule(); }
+  } catch (e) { /* 斷線：下次再試 */ } finally { A.busy = false; }
+}
+setInterval(autoTick, 15000);
 
 // ---------------------------------------------------------------------
 // 平面圖編輯
